@@ -1,13 +1,41 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES, NIGERIAN_STATES, NO_CONDITION_CATEGORIES, PROPERTY_TYPES, BEDROOM_OPTIONS } from "@/lib/constants";
+import {
+  CATEGORIES,
+  NIGERIAN_STATES,
+  NO_CONDITION_CATEGORIES,
+  PROPERTY_TYPES,
+  BEDROOM_OPTIONS,
+} from "@/lib/constants";
+import { imageHash, watermarkImage } from "@/lib/images";
 
 const MAX_PHOTOS = 8;
+const MIN_PHOTOS = 2;
 const MAX_PHOTO_MB = 5;
+
+type PhotoItem = {
+  file: File;
+  hash: string; // "" = could not hash → duplicate check skipped
+  seenBefore: boolean; // this user uploaded this picture previously
+  preview: string;
+};
+
+/** "Lagos State" / "Federal Capital Territory" → our dropdown values. */
+function matchState(raw: unknown): string | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  const r = raw.toLowerCase().replace(/\s+state$/, "").trim();
+  if (r.includes("federal capital") || r.includes("fct") || r === "abuja") {
+    return "FCT (Abuja)";
+  }
+  return NIGERIAN_STATES.find((s) => {
+    const t = s.toLowerCase().replace(/\s*\(.*\)$/, "");
+    return t === r || r.includes(t) || t.includes(r);
+  });
+}
 
 export default function PostPage() {
   const { user, loading } = useAuth();
@@ -16,23 +44,27 @@ export default function PostPage() {
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
-  const [state, setState] = useState<string>(NIGERIAN_STATES[0]);
+  const [state, setState] = useState<string>("");
   const [city, setCity] = useState("");
   const [condition, setCondition] = useState<"" | "new" | "used">("");
   const [propertyType, setPropertyType] = useState("");
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
   const [description, setDescription] = useState("");
-  const [photos, setPhotos] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locMsg, setLocMsg] = useState<string | null>(null);
+
+  const stateTouched = useRef(false); // user picked a state manually
+  const geoTried = useRef(false);
 
   const needsCondition = !(NO_CONDITION_CATEGORIES as readonly string[]).includes(
     category,
   );
   const isRealEstate = category === "Real Estate";
-  // Land has no bedrooms; everything else property-ish does
   const needsBedrooms =
     isRealEstate && propertyType !== "" && propertyType !== "Land";
 
@@ -42,12 +74,10 @@ export default function PostPage() {
   }, [loading, user, router]);
 
   useEffect(() => {
-    // Condition is meaningless for services/jobs/real-estate — clear it when hidden
     if (!needsCondition) setCondition("");
   }, [needsCondition]);
 
   useEffect(() => {
-    // Leaving Real Estate clears its property fields
     if (!isRealEstate) {
       setPropertyType("");
       setPurpose("");
@@ -55,38 +85,132 @@ export default function PostPage() {
     }
   }, [isRealEstate]);
 
-  function onPhotosChange(e: React.ChangeEvent<HTMLInputElement>) {
+  // Detect the visitor's state from their device location (instead of a
+  // hardcoded default). Falls back gracefully when permission is refused.
+  useEffect(() => {
+    if (!user || geoTried.current) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    geoTried.current = true;
+    setLocating(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${latitude}&lon=${longitude}`,
+            { headers: { "Accept-Language": "en" } },
+          );
+          const json = await res.json();
+          const addr = json.address ?? {};
+
+          const detected = matchState(addr.state ?? addr.province ?? addr.region);
+          if (detected && !stateTouched.current) setState(detected);
+
+          const detectedCity = addr.city || addr.town || addr.village || "";
+          if (detectedCity) setCity((c) => c || detectedCity);
+
+          setLocMsg(
+            detected
+              ? `📍 Location found — ${detected}${detectedCity ? `, ${detectedCity}` : ""}`
+              : "📍 Location found, but we couldn't match a state — pick it manually.",
+          );
+        } catch {
+          setLocMsg("📍 Couldn't read your location — pick your state manually.");
+        }
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+        setLocMsg("📍 Location access off — pick your state manually.");
+      },
+      { timeout: 9000, maximumAge: 600000 },
+    );
+  }, [user]);
+
+  async function onPhotosChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    setError(null);
+    setNotice(null);
+
     const room = MAX_PHOTOS - photos.length;
-    const accepted = files.filter((f) => f.size <= MAX_PHOTO_MB * 1024 * 1024);
-    const tooBig = files.length - accepted.length;
+    const tooBig = files.filter((f) => f.size > MAX_PHOTO_MB * 1024 * 1024);
+    const inBudget = files
+      .filter((f) => f.size <= MAX_PHOTO_MB * 1024 * 1024)
+      .slice(0, Math.max(0, room));
 
-    if (tooBig > 0) {
+    if (tooBig.length > 0) {
       setError(`Some photos were skipped — max ${MAX_PHOTO_MB}MB each.`);
-    } else {
-      setError(null);
+    }
+    if (files.length - tooBig.length > inBudget.length) {
+      setNotice(`You can upload up to ${MAX_PHOTOS} photos — extras were skipped.`);
     }
 
-    const next = accepted.slice(0, Math.max(0, room));
-    if (accepted.length > next.length) {
-      setError(`You can upload up to ${MAX_PHOTOS} photos.`);
+    const added: PhotoItem[] = [];
+    let blockedByOthers = 0;
+    let seenByMe = 0;
+
+    for (const file of inBudget) {
+      // 1. Fingerprint the picture (skip check if we can't read it)
+      let hash = "";
+      let seenBefore = false;
+      try {
+        hash = await imageHash(file);
+        // 2. Has anyone uploaded this picture before?
+        const { data: owner, error: rpcError } = await supabase.rpc(
+          "photo_owner",
+          { p_hash: hash },
+        );
+        if (!rpcError && owner) {
+          if (owner !== user!.id) {
+            blockedByOthers++;
+            continue; // reject: someone else's photo
+          }
+          seenByMe++;
+          seenBefore = true; // my own photo — warn but allow
+        }
+      } catch {
+        hash = ""; // couldn't hash → no duplicate check for this file
+      }
+
+      added.push({
+        file,
+        hash,
+        seenBefore,
+        preview: URL.createObjectURL(file),
+      });
     }
 
-    setPhotos((p) => [...p, ...next]);
-    setPreviews((p) => [...p, ...next.map((f) => URL.createObjectURL(f))]);
-    e.target.value = ""; // allow picking the same files again
+    setPhotos((p) => [...p, ...added]);
+
+    if (blockedByOthers > 0) {
+      setError(
+        `${blockedByOthers} photo${blockedByOthers > 1 ? "s were" : " was"} rejected: another user has already uploaded that image. Please use a new picture.`,
+      );
+    } else if (seenByMe > 0) {
+      setNotice(
+        `Heads up — you already uploaded ${seenByMe === 1 ? "this photo" : "these photos"} before. Added anyway, but consider using fresh pictures.`,
+      );
+    }
   }
 
   function removePhoto(index: number) {
-    URL.revokeObjectURL(previews[index]);
-    setPhotos((p) => p.filter((_, i) => i !== index));
-    setPreviews((p) => p.filter((_, i) => i !== index));
+    setPhotos((p) => {
+      URL.revokeObjectURL(p[index].preview);
+      return p.filter((_, i) => i !== index);
+    });
+    setError(null);
+    setNotice(null);
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
     setError(null);
+    setNotice(null);
 
     const parsedPrice = Number(price);
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
@@ -95,6 +219,22 @@ export default function PostPage() {
     }
     if (title.trim().length < 3) {
       setError("Title must be at least 3 characters.");
+      return;
+    }
+    if (!state) {
+      setError("Please choose your state.");
+      return;
+    }
+    if (!city.trim()) {
+      setError("Please enter your city / town.");
+      return;
+    }
+    if (!description.trim()) {
+      setError("Please add a description.");
+      return;
+    }
+    if (photos.length < MIN_PHOTOS) {
+      setError(`Please upload at least ${MIN_PHOTOS} photos.`);
       return;
     }
     if (needsCondition && !condition) {
@@ -116,20 +256,26 @@ export default function PostPage() {
 
     setBusy(true);
     try {
-      // Upload every photo, in order — first one becomes the cover
+      // Watermark every photo, then upload — first one becomes the cover
       const paths: string[] = [];
       for (const photo of photos) {
-        const ext = (photo.name.split(".").pop() || "jpg").toLowerCase();
-        const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
+        let blob: Blob;
+        try {
+          blob = await watermarkImage(photo.file);
+        } catch {
+          throw new Error(
+            `Couldn't process "${photo.file.name}" — please use JPG or PNG photos.`,
+          );
+        }
+        const path = `${user.id}/${crypto.randomUUID()}.jpg`;
         const { error: uploadError } = await supabase.storage
           .from("listing-images")
-          .upload(path, photo, { upsert: false });
+          .upload(path, blob, { contentType: "image/jpeg", upsert: false });
         if (uploadError) throw new Error(uploadError.message);
         paths.push(path);
       }
 
-      const location =
-        city.trim() && state ? `${city.trim()}, ${state}` : state || null;
+      const location = `${city.trim()}, ${state}`;
 
       const legacy = {
         user_id: user.id,
@@ -141,14 +287,18 @@ export default function PostPage() {
         image_path: paths[0] ?? null,
       };
 
-      let { error: insertError } = await supabase.from("listings").insert({
-        ...legacy,
-        image_paths: paths.length > 0 ? paths : null,
-        condition: needsCondition ? condition : null,
-        property_type: isRealEstate ? propertyType : null,
-        purpose: isRealEstate && purpose ? purpose : null,
-        bedrooms: needsBedrooms ? Number(bedrooms) : null,
-      });
+      let { data: inserted, error: insertError } = await supabase
+        .from("listings")
+        .insert({
+          ...legacy,
+          image_paths: paths.length > 0 ? paths : null,
+          condition: needsCondition ? condition : null,
+          property_type: isRealEstate ? propertyType : null,
+          purpose: isRealEstate && purpose ? purpose : null,
+          bedrooms: needsBedrooms ? Number(bedrooms) : null,
+        })
+        .select("id")
+        .single();
 
       // Graceful fallback: if the latest migration hasn't been run yet, the
       // newer columns don't exist — save with the legacy single-image shape.
@@ -158,9 +308,26 @@ export default function PostPage() {
           insertError.message,
         )
       ) {
-        ({ error: insertError } = await supabase.from("listings").insert(legacy));
+        ({ data: inserted, error: insertError } = await supabase
+          .from("listings")
+          .insert(legacy)
+          .select("id")
+          .single());
       }
       if (insertError) throw new Error(insertError.message);
+
+      // Record photo fingerprints so duplicates can be blocked later.
+      // (Silent failure is fine — protection activates once 0006 is run.)
+      const fresh = photos.filter((p) => p.hash && !p.seenBefore);
+      if (fresh.length > 0) {
+        await supabase.from("photos").insert(
+          fresh.map((p) => ({
+            owner_id: user.id,
+            listing_id: inserted?.id ?? null,
+            hash: p.hash,
+          })),
+        );
+      }
 
       router.push("/my-ads");
       router.refresh();
@@ -188,6 +355,11 @@ export default function PostPage() {
       {error && (
         <div className="mt-4 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="mt-4 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+          {notice}
         </div>
       )}
 
@@ -302,26 +474,37 @@ export default function PostPage() {
           </div>
         )}
 
-        {/* Craigslist-style location: state + city (no zip code) */}
+        {/* Location: state (auto-detected) + city, no zip code */}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
             State *
             <select
+              required
               value={state}
-              onChange={(e) => setState(e.target.value)}
+              onChange={(e) => {
+                stateTouched.current = true;
+                setState(e.target.value);
+              }}
               className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
             >
+              <option value="">Choose state…</option>
               {NIGERIAN_STATES.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
               ))}
             </select>
+            <span className="mt-1 block text-xs font-normal text-zinc-500">
+              {locating
+                ? "📍 Detecting your location…"
+                : locMsg ?? "📍 We try to detect your state automatically."}
+            </span>
           </label>
           <label className="text-sm font-medium">
-            City / Town
+            City / Town *
             <input
               type="text"
+              required
               value={city}
               onChange={(e) => setCity(e.target.value)}
               maxLength={60}
@@ -332,9 +515,10 @@ export default function PostPage() {
         </div>
 
         <label className="text-sm font-medium">
-          Description
+          Description *
           <textarea
             rows={5}
+            required
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Describe your item: condition, reason for selling, anything a buyer should know…"
@@ -344,10 +528,15 @@ export default function PostPage() {
 
         <div>
           <p className="text-sm font-medium">
-            Photos <span className="font-normal text-zinc-500">(up to {MAX_PHOTOS})</span>
+            Photos *{" "}
+            <span className="font-normal text-zinc-500">
+              (at least {MIN_PHOTOS}, up to {MAX_PHOTOS})
+            </span>
           </p>
           <p className="mt-0.5 text-xs text-zinc-500">
-            The first photo becomes your ad&apos;s cover image.
+            First photo = cover. Every photo is watermarked with{" "}
+            <strong>Tonlists</strong>, and pictures already used by someone else
+            are rejected.
           </p>
           <input
             type="file"
@@ -359,13 +548,13 @@ export default function PostPage() {
           />
         </div>
 
-        {previews.length > 0 && (
+        {photos.length > 0 && (
           <ul className="flex flex-wrap gap-3">
-            {previews.map((src, i) => (
+            {photos.map((photo, i) => (
               <li key={i} className="relative">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={src}
+                  src={photo.preview}
                   alt={`Photo ${i + 1}`}
                   className="h-24 w-24 rounded-lg border border-zinc-200 object-cover"
                 />
@@ -382,6 +571,11 @@ export default function PostPage() {
                     Cover
                   </span>
                 )}
+                {photo.seenBefore && (
+                  <span className="absolute bottom-1 right-1 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    seen before
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -394,7 +588,7 @@ export default function PostPage() {
         >
           {busy
             ? photos.length > 0
-              ? `Uploading ${photos.length} photo${photos.length > 1 ? "s" : ""}…`
+              ? `Watermarking & uploading ${photos.length} photo${photos.length > 1 ? "s" : ""}…`
               : "Publishing…"
             : "Publish ad — free"}
         </button>
