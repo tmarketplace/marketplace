@@ -38,6 +38,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        {/* Netlify's injected badge script bails out when an element with
+            this id already exists — keeps the free-plan "Powered by
+            Netlify" floating badge from rendering. */}
+        <div id="nl-hud-frame" hidden />
         <AuthProvider>
           <Header />
           <main className="flex-1 flex flex-col">{children}</main>
