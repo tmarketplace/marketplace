@@ -15,14 +15,18 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 export function listingImageUrl(imagePath: string | null): string | null {
   if (!imagePath || !url) return null;
+  // Seed/sample ads may carry a full URL instead of a storage path
+  if (imagePath.startsWith("http")) return imagePath;
   return `${url}/storage/v1/object/public/listing-images/${imagePath}`;
 }
 
 export function formatPrice(price: number): string {
-  return new Intl.NumberFormat("en-GB", {
+  // TODO(later): detect visitor country and pick currency automatically
+  // (e.g.₦ for Nigeria, £ for UK). For now: Naira.
+  return new Intl.NumberFormat("en-NG", {
     style: "currency",
-    currency: "GBP",
-    maximumFractionDigits: price % 1 === 0 ? 0 : 2,
+    currency: "NGN",
+    maximumFractionDigits: 0,
   }).format(price);
 }
 

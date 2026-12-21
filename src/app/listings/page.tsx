@@ -4,20 +4,47 @@ import { supabase } from "@/lib/supabase";
 import { CATEGORIES } from "@/lib/constants";
 import ListingCard from "@/components/ListingCard";
 
-type Filters = { category?: string; q?: string };
+export const PAGE_SIZE = 24;
+
+export type ListingQuery = {
+  category?: string;
+  q?: string;
+  location?: string;
+  sort?: string;
+  min?: string;
+  max?: string;
+  page?: number;
+};
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function FilterChips({ category, q }: Filters) {
-  const withQ = (c: string) =>
-    `/listings?category=${encodeURIComponent(c)}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+export function buildHref(overrides: Partial<ListingQuery>): string {
+  const params = new URLSearchParams();
+  const merged = { ...overrides };
+  // drop undefined so URL stays clean
+  for (const [k, v] of Object.entries(merged)) {
+    if (v === undefined || v === "" || v === null) delete (merged as Record<string, unknown>)[k];
+  }
+  const m = merged as Record<string, string | number | undefined>;
+  if (m.q) params.set("q", String(m.q));
+  if (m.category) params.set("category", String(m.category));
+  if (m.location) params.set("location", String(m.location));
+  if (m.sort && m.sort !== "newest") params.set("sort", String(m.sort));
+  if (m.min) params.set("min", String(m.min));
+  if (m.max) params.set("max", String(m.max));
+  const pageNum = Number(m.page ?? 1);
+  if (pageNum > 1) params.set("page", String(pageNum));
+  const s = params.toString();
+  return s ? `/listings?${s}` : "/listings";
+}
 
+function FilterChips({ category }: { category?: string }) {
   return (
     <div className="mt-4 flex flex-wrap gap-2">
       <Link
-        href={q ? `/listings?q=${encodeURIComponent(q)}` : "/listings"}
+        href={buildHref({ category: undefined })}
         className={`rounded-full px-3 py-1.5 text-xs font-medium ${
           !category
             ? "bg-emerald-600 text-white"
@@ -29,7 +56,7 @@ function FilterChips({ category, q }: Filters) {
       {CATEGORIES.map((c) => (
         <Link
           key={c}
-          href={withQ(c)}
+          href={buildHref({ category: c, page: 1 })}
           className={`rounded-full px-3 py-1.5 text-xs font-medium ${
             category === c
               ? "bg-emerald-600 text-white"
@@ -43,18 +70,26 @@ function FilterChips({ category, q }: Filters) {
   );
 }
 
-async function Results({ category, q }: Filters) {
-  let query = supabase
+async function Results({ query }: { query: ListingQuery }) {
+  const { category, q, location, sort, min, max, page = 1 } = query;
+
+  let builder = supabase
     .from("listings")
-    .select("*")
-    .eq("status", "active")
-    .order("created_at", { ascending: false })
-    .limit(60);
+    .select("*", { count: "exact" })
+    .eq("status", "active");
 
-  if (category) query = query.eq("category", category);
-  if (q) query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
+  if (category) builder = builder.eq("category", category);
+  if (q) builder = builder.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
+  if (location) builder = builder.ilike("location", `%${location}%`);
+  if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
+  if (max && !Number.isNaN(Number(max))) builder = builder.lte("price", Number(max));
 
-  const { data: listings, error } = await query;
+  if (sort === "price-asc") builder = builder.order("price", { ascending: true });
+  else if (sort === "price-desc") builder = builder.order("price", { ascending: false });
+  else builder = builder.order("created_at", { ascending: false });
+
+  const from = (page - 1) * PAGE_SIZE;
+  const { data: listings, error, count } = await builder.range(from, from + PAGE_SIZE - 1);
 
   if (error) {
     return (
@@ -64,13 +99,17 @@ async function Results({ category, q }: Filters) {
     );
   }
 
-  if (!listings || listings.length === 0) {
+  const total = count ?? 0;
+  const shown = listings?.length ?? 0;
+  const hasMore = page * PAGE_SIZE < total;
+
+  if (total === 0) {
     return (
       <div className="mt-10 rounded-lg border border-dashed border-zinc-300 bg-white p-10 text-center">
         <p className="text-4xl">🛒</p>
-        <p className="mt-3 font-medium">No ads found</p>
+        <p className="mt-3 font-medium">No ads match your search</p>
         <p className="mt-1 text-sm text-zinc-600">
-          Be the first —{" "}
+          Try different words or filters — or{" "}
           <Link href="/post" className="font-medium text-emerald-700">
             post a free ad
           </Link>
@@ -82,14 +121,38 @@ async function Results({ category, q }: Filters) {
 
   return (
     <>
-      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {listings.map((listing) => (
+      <p className="mt-6 text-sm text-zinc-500">
+        {total} ad{total === 1 ? "" : "s"} found
+        {shown < total && ` · showing ${shown}`}
+      </p>
+
+      <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        {listings?.map((listing) => (
           <ListingCard key={listing.id} listing={listing} />
         ))}
       </div>
-      <p className="mt-4 text-center text-sm text-zinc-500">
-        {listings.length} ad{listings.length === 1 ? "" : "s"} shown
-      </p>
+
+      {(page > 1 || hasMore) && (
+        <div className="mt-8 flex items-center justify-center gap-3">
+          {page > 1 && (
+            <Link
+              href={buildHref({ ...query, page: page - 1 })}
+              className="rounded-full border border-zinc-300 bg-white px-5 py-2 text-sm font-medium hover:border-emerald-600"
+            >
+              ← Previous
+            </Link>
+          )}
+          <span className="text-sm text-zinc-500">Page {page}</span>
+          {hasMore && (
+            <Link
+              href={buildHref({ ...query, page: page + 1 })}
+              className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            >
+              Next →
+            </Link>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -107,12 +170,14 @@ function ResultsFallback() {
   );
 }
 
-async function ListingsView({ searchParams }: {
-  searchParams: Promise<{ category?: string | string[]; q?: string | string[] }>;
-}) {
-  const { category: rawCategory, q: rawQ } = await searchParams;
-  const category = first(rawCategory);
-  const q = first(rawQ);
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "price-asc", label: "Price: low → high" },
+  { value: "price-desc", label: "Price: high → low" },
+];
+
+function SearchPanel({ query }: { query: ListingQuery }) {
+  const { category, q, location, sort = "newest", min, max } = query;
 
   return (
     <>
@@ -120,7 +185,8 @@ async function ListingsView({ searchParams }: {
         {category ? category : q ? `Search: “${q}”` : "All listings"}
       </h1>
 
-      <form className="mt-4 flex flex-col gap-3 sm:flex-row" action="/listings">
+      {/* Keyword search */}
+      <form method="GET" action="/listings" className="mt-4 flex flex-col gap-3 sm:flex-row">
         <input
           type="search"
           name="q"
@@ -129,16 +195,86 @@ async function ListingsView({ searchParams }: {
           className="flex-1 rounded-full border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-emerald-600"
         />
         {category && <input type="hidden" name="category" value={category} />}
+        {location && <input type="hidden" name="location" value={location} />}
+        {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
+        {min && <input type="hidden" name="min" value={min} />}
+        {max && <input type="hidden" name="max" value={max} />}
         <button className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
           Search
         </button>
       </form>
 
-      <FilterChips category={category} q={q} />
+      <FilterChips category={category} />
 
-      <Suspense fallback={<ResultsFallback />}>
-        <Results category={category} q={q} />
-      </Suspense>
+      {/* Advanced filters */}
+      <form
+        method="GET"
+        action="/listings"
+        className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-3"
+      >
+        {q && <input type="hidden" name="q" value={q} />}
+        {category && <input type="hidden" name="category" value={category} />}
+
+        <label className="text-xs font-medium text-zinc-600">
+          Location
+          <input
+            type="text"
+            name="location"
+            defaultValue={location ?? ""}
+            placeholder="e.g. Lagos"
+            className="mt-1 block w-36 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
+          />
+        </label>
+
+        <label className="text-xs font-medium text-zinc-600">
+          Min price (₦)
+          <input
+            type="number"
+            name="min"
+            min={0}
+            defaultValue={min ?? ""}
+            placeholder="0"
+            className="mt-1 block w-28 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
+          />
+        </label>
+
+        <label className="text-xs font-medium text-zinc-600">
+          Max price (₦)
+          <input
+            type="number"
+            name="max"
+            min={0}
+            defaultValue={max ?? ""}
+            placeholder="Any"
+            className="mt-1 block w-28 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
+          />
+        </label>
+
+        <label className="text-xs font-medium text-zinc-600">
+          Sort by
+          <select
+            name="sort"
+            defaultValue={sort}
+            className="mt-1 block w-44 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <button className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+          Apply
+        </button>
+        <Link
+          href="/listings"
+          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-600 hover:border-emerald-600"
+        >
+          Reset
+        </Link>
+      </form>
     </>
   );
 }
@@ -148,8 +284,36 @@ function PageFallback() {
     <div className="flex flex-col gap-4">
       <div className="h-8 w-48 animate-pulse rounded bg-zinc-200" />
       <div className="h-10 w-full animate-pulse rounded-full bg-zinc-200" />
+      <div className="h-24 w-full animate-pulse rounded-xl bg-zinc-100" />
       <ResultsFallback />
     </div>
+  );
+}
+
+async function ListingsShell({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+
+  const query: ListingQuery = {
+    category: first(params.category),
+    q: first(params.q),
+    location: first(params.location),
+    sort: first(params.sort),
+    min: first(params.min),
+    max: first(params.max),
+    page: Math.max(1, Number(first(params.page)) || 1),
+  };
+
+  return (
+    <>
+      <SearchPanel query={query} />
+      <Suspense fallback={<ResultsFallback />}>
+        <Results query={query} />
+      </Suspense>
+    </>
   );
 }
 
@@ -157,7 +321,7 @@ export default async function ListingsPage(props: PageProps<"/listings">) {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
       <Suspense fallback={<PageFallback />}>
-        <ListingsView searchParams={props.searchParams} />
+        <ListingsShell searchParams={props.searchParams} />
       </Suspense>
     </div>
   );

@@ -116,12 +116,12 @@ export default function PostPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
-            Price (£) *
+            Price (₦) *
             <input
               type="number"
               required
               min={0}
-              step="0.01"
+              step="1"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder="0 for free"
