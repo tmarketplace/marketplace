@@ -9,6 +9,9 @@ export type Listing = {
   image_path: string | null;
   image_paths?: string[] | null;
   condition?: "new" | "used" | null;
+  property_type?: string | null;
+  purpose?: "sale" | "rent" | null;
+  bedrooms?: number | null;
   status: string;
   created_at: string;
 };
@@ -46,6 +49,36 @@ export function listingCoverImage(
   listing: { image_paths?: string[] | null; image_path?: string | null },
 ): string | null {
   return listingImages(listing)[0] ?? null;
+}
+
+export function purposeLabel(
+  purpose: "sale" | "rent" | null | undefined,
+): string | null {
+  if (purpose === "sale") return "For Sale";
+  if (purpose === "rent") return "For Rent";
+  return null;
+}
+
+export function bedroomsLabel(
+  bedrooms: number | null | undefined,
+): string | null {
+  if (bedrooms == null) return null;
+  return bedrooms === 0 ? "Self-contain" : `${bedrooms} bedroom${bedrooms > 1 ? "s" : ""}`;
+}
+
+/** Real Estate spec chips, e.g. ["Duplex", "For Rent", "4 bedrooms"] */
+export function propertySpecs(listing: {
+  category?: string;
+  property_type?: string | null;
+  purpose?: "sale" | "rent" | null;
+  bedrooms?: number | null;
+}): string[] {
+  if (listing.category !== "Real Estate") return [];
+  return [
+    listing.property_type || null,
+    purposeLabel(listing.purpose),
+    bedroomsLabel(listing.bedrooms),
+  ].filter((s): s is string => Boolean(s));
 }
 
 export function formatPrice(price: number): string {

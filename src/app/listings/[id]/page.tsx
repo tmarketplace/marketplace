@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
-import { formatPrice, listingImages, timeAgo } from "@/lib/listings";
+import { formatPrice, listingImages, propertySpecs, timeAgo } from "@/lib/listings";
 import ChatButton from "@/components/ChatButton";
 import ReportButton from "@/components/ReportButton";
 import ImageGallery from "@/components/ImageGallery";
@@ -28,7 +28,10 @@ export async function generateMetadata(
   const price = formatPrice(listing.price);
   const place = listing.location ? ` in ${listing.location}` : "";
   const conditionLabel = listing.condition ? `${listing.condition === "new" ? "New" : "Used"} — ` : "";
-  const description = `${conditionLabel}${price}${place} — ${listing.title}. ${
+  const specText = propertySpecs(listing).length
+    ? `${propertySpecs(listing).join(" · ")} — `
+    : "";
+  const description = `${specText}${conditionLabel}${price}${place} — ${listing.title}. ${
     listing.description || "View details and chat with the seller."
   }`.slice(0, 160);
   const image = listingImages(listing).find((src) => src.startsWith("http")) ?? null;
@@ -71,6 +74,7 @@ async function ListingContent({
   const images = listingImages(listing);
   const conditionBadge =
     listing.condition === "new" ? "New" : listing.condition === "used" ? "Used" : null;
+  const specs = propertySpecs(listing);
 
   return (
     <>
@@ -92,9 +96,26 @@ async function ListingContent({
               {conditionBadge}
             </span>
           )}
+
+          {specs.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {specs.map((s) => (
+                <span
+                  key={s}
+                  className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800"
+                >
+                  {s}
+                </span>
+              ))}
+            </div>
+          )}
+
           <h1 className="mt-3 text-2xl font-bold">{listing.title}</h1>
           <p className="mt-2 text-3xl font-bold text-emerald-700">
             {formatPrice(listing.price)}
+            {listing.purpose === "rent" && (
+              <span className="text-base font-medium text-zinc-500"> /year</span>
+            )}
           </p>
           <p className="mt-2 text-sm text-zinc-500">
             {listing.location ? `${listing.location} · ` : ""}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES, NIGERIAN_STATES, NO_CONDITION_CATEGORIES } from "@/lib/constants";
+import { CATEGORIES, NIGERIAN_STATES, NO_CONDITION_CATEGORIES, PROPERTY_TYPES, BEDROOM_OPTIONS } from "@/lib/constants";
 
 const MAX_PHOTOS = 8;
 const MAX_PHOTO_MB = 5;
@@ -19,6 +19,9 @@ export default function PostPage() {
   const [state, setState] = useState<string>(NIGERIAN_STATES[0]);
   const [city, setCity] = useState("");
   const [condition, setCondition] = useState<"" | "new" | "used">("");
+  const [propertyType, setPropertyType] = useState("");
+  const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
+  const [bedrooms, setBedrooms] = useState("");
   const [description, setDescription] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
@@ -28,6 +31,10 @@ export default function PostPage() {
   const needsCondition = !(NO_CONDITION_CATEGORIES as readonly string[]).includes(
     category,
   );
+  const isRealEstate = category === "Real Estate";
+  // Land has no bedrooms; everything else property-ish does
+  const needsBedrooms =
+    isRealEstate && propertyType !== "" && propertyType !== "Land";
 
   // Redirect guests to the login page
   useEffect(() => {
@@ -35,9 +42,18 @@ export default function PostPage() {
   }, [loading, user, router]);
 
   useEffect(() => {
-    // Condition is meaningless for services/jobs — clear it when hidden
+    // Condition is meaningless for services/jobs/real-estate — clear it when hidden
     if (!needsCondition) setCondition("");
   }, [needsCondition]);
+
+  useEffect(() => {
+    // Leaving Real Estate clears its property fields
+    if (!isRealEstate) {
+      setPropertyType("");
+      setPurpose("");
+      setBedrooms("");
+    }
+  }, [isRealEstate]);
 
   function onPhotosChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
@@ -85,6 +101,18 @@ export default function PostPage() {
       setError("Please choose whether the item is new or used.");
       return;
     }
+    if (isRealEstate && !propertyType) {
+      setError("Please choose the property type (apartment, duplex, land…).");
+      return;
+    }
+    if (isRealEstate && !purpose) {
+      setError("Please choose For Sale or For Rent.");
+      return;
+    }
+    if (needsBedrooms && !bedrooms) {
+      setError("Please choose the number of bedrooms.");
+      return;
+    }
 
     setBusy(true);
     try {
@@ -117,11 +145,19 @@ export default function PostPage() {
         ...legacy,
         image_paths: paths.length > 0 ? paths : null,
         condition: needsCondition ? condition : null,
+        property_type: isRealEstate ? propertyType : null,
+        purpose: isRealEstate && purpose ? purpose : null,
+        bedrooms: needsBedrooms ? Number(bedrooms) : null,
       });
 
-      // Graceful fallback: if migration 0004 hasn't been run yet, the new
-      // columns don't exist — save with the legacy single-image shape.
-      if (insertError && /image_paths|condition/.test(insertError.message)) {
+      // Graceful fallback: if the latest migration hasn't been run yet, the
+      // newer columns don't exist — save with the legacy single-image shape.
+      if (
+        insertError &&
+        /(image_paths|condition|property_type|purpose|bedrooms)/.test(
+          insertError.message,
+        )
+      ) {
         ({ error: insertError } = await supabase.from("listings").insert(legacy));
       }
       if (insertError) throw new Error(insertError.message);
@@ -212,6 +248,58 @@ export default function PostPage() {
               <option value="used">Used</option>
             </select>
           </label>
+        )}
+
+        {/* Real Estate: property-specific fields (instead of New/Used) */}
+        {isRealEstate && (
+          <div className="grid gap-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:grid-cols-3">
+            <label className="text-sm font-medium">
+              Property type *
+              <select
+                value={propertyType}
+                onChange={(e) => setPropertyType(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+              >
+                <option value="">Choose…</option>
+                {PROPERTY_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-sm font-medium">
+              Purpose *
+              <select
+                value={purpose}
+                onChange={(e) => setPurpose(e.target.value as "" | "sale" | "rent")}
+                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+              >
+                <option value="">Choose…</option>
+                <option value="sale">For Sale</option>
+                <option value="rent">For Rent / Lease</option>
+              </select>
+            </label>
+
+            {propertyType !== "Land" && (
+              <label className="text-sm font-medium">
+                Bedrooms *
+                <select
+                  value={bedrooms}
+                  onChange={(e) => setBedrooms(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+                >
+                  <option value="">Choose…</option>
+                  {BEDROOM_OPTIONS.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
         )}
 
         {/* Craigslist-style location: state + city (no zip code) */}

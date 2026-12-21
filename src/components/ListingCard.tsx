@@ -1,9 +1,29 @@
 import Link from "next/link";
 import type { Listing } from "@/lib/listings";
-import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
+import { formatPrice, listingCoverImage, purposeLabel, propertySpecs, timeAgo } from "@/lib/listings";
 
 export default function ListingCard({ listing }: { listing: Listing }) {
   const imageUrl = listingCoverImage(listing);
+  const specs = propertySpecs(listing);
+
+  // Badge priority: New/Used for goods, For Sale/For Rent for property
+  const badgeText =
+    listing.condition === "new"
+      ? "New"
+      : listing.condition === "used"
+        ? "Used"
+        : purposeLabel(listing.purpose);
+  const badgeClass =
+    listing.condition === "used"
+      ? "bg-zinc-900/80 text-white"
+      : listing.purpose === "rent"
+        ? "bg-amber-500 text-white"
+        : "bg-emerald-600 text-white";
+
+  const metaPrefix = [
+    ...(specs.length > 0 ? [specs.join(" · ")] : []),
+    ...(listing.location ? [listing.location] : []),
+  ].join(" · ");
 
   return (
     <Link
@@ -24,27 +44,26 @@ export default function ListingCard({ listing }: { listing: Listing }) {
         )}
       </div>
 
-      {listing.condition && (
+      {badgeText && (
         <span
-          className={`absolute left-2 top-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-            listing.condition === "new"
-              ? "bg-emerald-600 text-white"
-              : "bg-zinc-900/80 text-white"
-          }`}
+          className={`absolute left-2 top-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${badgeClass}`}
         >
-          {listing.condition === "new" ? "New" : "Used"}
+          {badgeText}
         </span>
       )}
 
       <div className="flex flex-1 flex-col p-3">
         <span className="text-base font-semibold text-emerald-700">
           {formatPrice(listing.price)}
+          {listing.purpose === "rent" && (
+            <span className="text-xs font-medium text-zinc-500"> /yr</span>
+          )}
         </span>
         <span className="mt-1 line-clamp-2 text-sm font-medium text-zinc-900">
           {listing.title}
         </span>
         <span className="mt-auto pt-2 text-xs text-zinc-500">
-          {listing.location ? `${listing.location} · ` : ""}
+          {metaPrefix ? `${metaPrefix} · ` : ""}
           {timeAgo(listing.created_at)}
         </span>
       </div>

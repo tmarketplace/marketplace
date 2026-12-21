@@ -19,6 +19,7 @@ export type ListingQuery = {
   state?: string;
   city?: string;
   condition?: string;
+  purpose?: string;
   sort?: string;
   min?: string;
   max?: string;
@@ -43,6 +44,7 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   if (m.state) params.set("state", String(m.state));
   if (m.city) params.set("city", String(m.city));
   if (m.condition) params.set("condition", String(m.condition));
+  if (m.purpose) params.set("purpose", String(m.purpose));
   if (m.sort && m.sort !== "newest") params.set("sort", String(m.sort));
   if (m.min) params.set("min", String(m.min));
   if (m.max) params.set("max", String(m.max));
@@ -83,7 +85,7 @@ function FilterChips({ category }: { category?: string }) {
 }
 
 async function Results({ query }: { query: ListingQuery }) {
-  const { category, q, location, state, city, condition, sort, min, max, page = 1 } = query;
+  const { category, q, location, state, city, condition, purpose, sort, min, max, page = 1 } = query;
 
   let builder = supabase
     .from("listings")
@@ -97,6 +99,9 @@ async function Results({ query }: { query: ListingQuery }) {
   if (city) builder = builder.ilike("location", `%${city}%`);
   if (condition === "new" || condition === "used") {
     builder = builder.eq("condition", condition);
+  }
+  if (category === "Real Estate" && (purpose === "sale" || purpose === "rent")) {
+    builder = builder.eq("purpose", purpose);
   }
   if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
   if (max && !Number.isNaN(Number(max))) builder = builder.lte("price", Number(max));
@@ -194,7 +199,8 @@ const SORT_OPTIONS = [
 ];
 
 function SearchPanel({ query }: { query: ListingQuery }) {
-  const { category, q, location, state, city, condition, sort = "newest", min, max } = query;
+  const { category, q, location, state, city, condition, purpose, sort = "newest", min, max } = query;
+  const isRealEstate = category === "Real Estate";
 
   return (
     <>
@@ -216,6 +222,7 @@ function SearchPanel({ query }: { query: ListingQuery }) {
         {state && <input type="hidden" name="state" value={state} />}
         {city && <input type="hidden" name="city" value={city} />}
         {condition && <input type="hidden" name="condition" value={condition} />}
+        {purpose && <input type="hidden" name="purpose" value={purpose} />}
         {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
         {min && <input type="hidden" name="min" value={min} />}
         {max && <input type="hidden" name="max" value={max} />}
@@ -275,6 +282,21 @@ function SearchPanel({ query }: { query: ListingQuery }) {
             <option value="used">Used</option>
           </select>
         </label>
+
+        {isRealEstate && (
+          <label className="text-xs font-medium text-zinc-600">
+            Purpose
+            <select
+              name="purpose"
+              defaultValue={purpose ?? ""}
+              className="mt-1 block w-36 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
+            >
+              <option value="">Any</option>
+              <option value="sale">For Sale</option>
+              <option value="rent">For Rent</option>
+            </select>
+          </label>
+        )}
 
         <label className="text-xs font-medium text-zinc-600">
           Min price (₦)
@@ -354,6 +376,7 @@ async function ListingsShell({
     state: first(params.state),
     city: first(params.city),
     condition: first(params.condition),
+    purpose: first(params.purpose),
     sort: first(params.sort),
     min: first(params.min),
     max: first(params.max),
