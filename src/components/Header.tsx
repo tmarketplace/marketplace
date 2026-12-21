@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
+import UnreadBadge from "@/components/UnreadBadge";
 
 export default function Header() {
   const { user, loading } = useAuth();
@@ -31,6 +32,13 @@ export default function Header() {
           {!loading && user ? (
             <>
               <Link
+                href="/chat"
+                className="relative text-zinc-600 hover:text-zinc-900"
+              >
+                Chat
+                <UnreadBadge />
+              </Link>
+              <Link
                 href="/my-ads"
                 className="hidden sm:inline text-zinc-600 hover:text-zinc-900"
               >
@@ -46,7 +54,8 @@ export default function Header() {
                 href="/post"
                 className="rounded-full bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
               >
-                Post an Ad — Free
+                <span className="hidden sm:inline">Post an Ad — Free</span>
+                <span className="sm:hidden">Post</span>
               </Link>
             </>
           ) : (

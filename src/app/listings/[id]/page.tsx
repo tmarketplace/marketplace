@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatPrice, listingImageUrl, timeAgo } from "@/lib/listings";
+import ChatButton from "@/components/ChatButton";
 
 async function ListingContent({
   params,
@@ -51,13 +52,7 @@ async function ListingContent({
             Listed {timeAgo(listing.created_at)}
           </p>
 
-          <button
-            disabled
-            title="Chat arrives in Phase 4"
-            className="mt-5 w-full cursor-not-allowed rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white opacity-70"
-          >
-            💬 Chat with seller (coming soon)
-          </button>
+          <ChatButton listing={listing} />
 
           <p className="mt-4 rounded-lg bg-zinc-50 border border-zinc-200 p-3 text-xs text-zinc-500">
             Stay safe: meet in a public place, inspect items before paying, and

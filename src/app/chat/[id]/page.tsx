@@ -1,0 +1,339 @@
+"use client";
+
+import { Suspense, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
+import {
+  otherUserId,
+  type ChatListing,
+  type Conversation,
+  type Message,
+} from "@/lib/chat";
+import { formatPrice, listingImageUrl, timeAgo } from "@/lib/listings";
+
+export default function ThreadPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-1 items-center justify-center py-24 text-sm text-zinc-500">
+          Loading conversation…
+        </div>
+      }
+    >
+      <ThreadContent />
+    </Suspense>
+  );
+}
+
+function ThreadContent() {
+  const params = useParams<{ id: string }>();
+  const conversationId = params.id;
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  const [conv, setConv] = useState<Conversation | null>(null);
+  const [listing, setListing] = useState<ChatListing | null>(null);
+  const [otherName, setOtherName] = useState("User");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [text, setText] = useState("");
+  const [status, setStatus] = useState<"loading" | "ready" | "denied">(
+    "loading",
+  );
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const isBuyerRef = useRef(false);
+
+  // Redirect guests to login
+  useEffect(() => {
+    if (!loading && !user) router.replace("/login");
+  }, [loading, user, router]);
+
+  // Load conversation + messages once
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+
+    async function load() {
+      const { data: conversation, error: convError } = await supabase
+        .from("conversations")
+        .select("*")
+        .eq("id", conversationId)
+        .maybeSingle();
+
+      if (cancelled) return;
+
+      if (convError || !conversation) {
+        setStatus("denied");
+        return;
+      }
+
+      // RLS already restricts to participants; double-check anyway
+      if (
+        conversation.buyer_id !== user!.id &&
+        conversation.seller_id !== user!.id
+      ) {
+        setStatus("denied");
+        return;
+      }
+
+      isBuyerRef.current = conversation.buyer_id === user!.id;
+
+      const otherId = otherUserId(conversation, user!.id);
+
+      const [listingRes, profileRes, messagesRes] = await Promise.all([
+        supabase
+          .from("listings")
+          .select("id, title, price, image_path, user_id")
+          .eq("id", conversation.listing_id)
+          .maybeSingle(),
+        supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("id", otherId)
+          .maybeSingle(),
+        supabase
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", conversationId)
+          .order("created_at", { ascending: true })
+          .limit(500),
+      ]);
+
+      if (cancelled) return;
+
+      setConv(conversation);
+      setListing(listingRes.data ?? null);
+      setOtherName(profileRes.data?.full_name || "User");
+      setMessages(messagesRes.data ?? []);
+      setStatus("ready");
+
+      // Mark as read
+      const side = conversation.buyer_id === user!.id ? "buyer" : "seller";
+      await supabase
+        .from("conversations")
+        .update({
+          [`${side}_last_read`]: new Date().toISOString(),
+        })
+        .eq("id", conversationId);
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, conversationId]);
+
+  // Realtime: listen for new messages in this thread
+  useEffect(() => {
+    if (!user || status !== "ready") return;
+
+    const channel = supabase
+      .channel(`thread:${conversationId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const incoming = payload.new as Message;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
+          );
+
+          // Keep my read pointer fresh while the thread is open
+          const side = isBuyerRef.current ? "buyer" : "seller";
+          supabase
+            .from("conversations")
+            .update({ [`${side}_last_read`]: new Date().toISOString() })
+            .eq("id", conversationId);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user, status, conversationId]);
+
+  // Auto-scroll to newest message
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    const body = text.trim();
+    if (!body || !user || sending) return;
+
+    setSending(true);
+    setError(null);
+    const tempId = `temp-${Date.now()}`;
+    const optimistic: Message = {
+      id: tempId,
+      conversation_id: conversationId,
+      sender_id: user.id,
+      body,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    setText("");
+
+    const { data, error: sendError } = await supabase
+      .from("messages")
+      .insert({ conversation_id: conversationId, sender_id: user.id, body })
+      .select("*")
+      .single();
+
+    if (sendError) {
+      setError(sendError.message);
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setText(body);
+    } else if (data) {
+      // Replace optimistic copy with the real row (realtime may beat us to it)
+      setMessages((prev) => {
+        const withoutTemp = prev.filter((m) => m.id !== tempId);
+        return withoutTemp.some((m) => m.id === data.id)
+          ? withoutTemp
+          : [...withoutTemp, data];
+      });
+    }
+
+    setSending(false);
+  }
+
+  if (loading || status === "loading") {
+    return (
+      <div className="flex flex-1 items-center justify-center py-24 text-sm text-zinc-500">
+        Loading conversation…
+      </div>
+    );
+  }
+
+  if (status === "denied") {
+    return (
+      <div className="mx-auto w-full max-w-lg px-4 py-24 text-center">
+        <p className="text-4xl">🔒</p>
+        <h1 className="mt-3 text-xl font-bold">Conversation not found</h1>
+        <p className="mt-2 text-sm text-zinc-600">
+          This chat doesn&apos;t exist or you&apos;re not part of it.
+        </p>
+        <Link
+          href="/chat"
+          className="mt-5 inline-block rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+        >
+          ← Back to messages
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col px-4 py-6">
+      {/* Header */}
+      <div className="flex items-center gap-3 border-b border-zinc-200 pb-3">
+        <Link
+          href="/chat"
+          className="rounded-full border border-zinc-300 px-3 py-1.5 text-sm hover:border-emerald-600"
+        >
+          ←
+        </Link>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{otherName}</p>
+          {listing ? (
+            <Link
+              href={`/listings/${listing.id}`}
+              className="truncate text-xs text-zinc-500 hover:text-emerald-700"
+            >
+              {listing.title} · {formatPrice(listing.price)}
+            </Link>
+          ) : (
+            <p className="text-xs text-zinc-500">Deleted ad</p>
+          )}
+        </div>
+        {listing && listingImageUrl(listing.image_path) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={listingImageUrl(listing.image_path)!}
+            alt=""
+            className="h-10 w-10 shrink-0 rounded-lg object-cover"
+          />
+        )}
+      </div>
+
+      {/* Safety notice */}
+      <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800">
+        ⚠️ Keep chat on-platform. Never send money before meeting and checking
+        the item.
+      </p>
+
+      {/* Messages */}
+      <div className="mt-3 min-h-[50vh] flex-1 space-y-2 overflow-y-auto pb-2">
+        {messages.length === 0 && (
+          <p className="py-10 text-center text-sm text-zinc-500">
+            No messages yet — say hello 👋
+          </p>
+        )}
+
+        {messages.map((m) => {
+          const mine = m.sender_id === user?.id;
+          return (
+            <div
+              key={m.id}
+              className={`flex ${mine ? "justify-end" : "justify-start"}`}
+            >
+              <div
+                className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${
+                  mine
+                    ? "bg-emerald-600 text-white rounded-br-sm"
+                    : "border border-zinc-200 bg-white text-zinc-900 rounded-bl-sm"
+                }`}
+              >
+                <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                <p
+                  className={`mt-1 text-[10px] ${
+                    mine ? "text-emerald-100" : "text-zinc-400"
+                  }`}
+                >
+                  {timeAgo(m.created_at)}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </div>
+
+      {error && (
+        <div className="mb-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Composer */}
+      <form onSubmit={send} className="flex gap-2 border-t border-zinc-200 pt-3">
+        <input
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={5000}
+          placeholder="Type a message…"
+          className="flex-1 rounded-full border border-zinc-300 px-4 py-2.5 text-sm outline-none focus:border-emerald-600"
+        />
+        <button
+          type="submit"
+          disabled={sending || !text.trim()}
+          className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+        >
+          {sending ? "…" : "Send"}
+        </button>
+      </form>
+    </div>
+  );
+}
