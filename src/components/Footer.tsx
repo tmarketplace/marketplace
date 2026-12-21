@@ -9,7 +9,7 @@ export default async function Footer() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="font-semibold text-zinc-900">
-              Marketplace<span className="text-emerald-600">.</span>
+              Tonlists<span className="text-emerald-600">.</span>
             </p>
             <p className="mt-1 text-xs text-zinc-500">
               Free classified ads — buy &amp; sell near you.
@@ -33,7 +33,7 @@ export default async function Footer() {
         </div>
 
         <p className="mt-6 text-xs text-zinc-400">
-          © {new Date().getFullYear()} Marketplace. Meet in public places,
+          © {new Date().getFullYear()} Tonlists. Meet in public places,
           inspect items before paying, and never send money in advance.
         </p>
       </div>

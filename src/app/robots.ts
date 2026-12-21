@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const BASE = "https://marketplace-806.netlify.app";
+const BASE = "https://tonlists.netlify.app";
 
 export default function robots(): MetadataRoute.Robots {
   return {

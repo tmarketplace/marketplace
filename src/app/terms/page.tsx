@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Terms of Use",
   description:
-    "The rules for using Marketplace: posting ads, chatting, and what's not allowed.",
+    "The rules for using Tonlists: posting ads, chatting, and what's not allowed.",
 };
 
 export default function TermsPage() {
@@ -16,7 +16,7 @@ export default function TermsPage() {
       <section className="mt-6">
         <h2 className="font-semibold text-zinc-900">1. What this is</h2>
         <p className="mt-2">
-          Marketplace is a free classifieds platform where people post ads and
+          Tonlists is a free classifieds platform where people post ads and
           message each other about items. By using the site you agree to these
           terms.
         </p>
@@ -47,7 +47,7 @@ export default function TermsPage() {
       <section className="mt-6">
         <h2 className="font-semibold text-zinc-900">4. Ads &amp; content</h2>
         <p className="mt-2">
-          You own what you post, but give Marketplace the right to display,
+          You own what you post, but give Tonlists the right to display,
           moderate and remove it. We may remove any ad or message that breaks
           these rules or that we believe is scammy — with or without notice.
         </p>
@@ -56,7 +56,7 @@ export default function TermsPage() {
       <section className="mt-6">
         <h2 className="font-semibold text-zinc-900">5. Deals between users</h2>
         <p className="mt-2">
-          Marketplace only connects buyers and sellers — we&apos;re not a party
+          Tonlists only connects buyers and sellers — we&apos;re not a party
           to any transaction. Inspect items before paying, meet in public, and
           never send money in advance. If something goes wrong between two
           users, that&apos;s between them.
@@ -76,7 +76,7 @@ export default function TermsPage() {
         <h2 className="font-semibold text-zinc-900">7. Changes</h2>
         <p className="mt-2">
           We may update these terms as the site grows. Continuing to use
-          Marketplace after changes means you accept them.
+          Tonlists after changes means you accept them.
         </p>
       </section>
 

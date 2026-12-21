@@ -20,7 +20,7 @@ export default function Header() {
     <header className="bg-white border-b border-zinc-200 sticky top-0 z-10">
       <div className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between gap-4">
         <Link href="/" className="text-xl font-bold tracking-tight">
-          Marketplace<span className="text-emerald-600">.</span>
+          Tonlists<span className="text-emerald-600">.</span>
         </Link>
         <nav className="flex items-center gap-3 text-sm font-medium">
           <Link

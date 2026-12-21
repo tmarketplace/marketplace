@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Marketplace collects, uses and protects your information when you browse, post ads, or chat.",
+    "How Tonlists collects, uses and protects your information when you browse, post ads, or chat.",
 };
 
 export default function PrivacyPage() {
@@ -73,7 +73,7 @@ export default function PrivacyPage() {
       <section className="mt-6">
         <h2 className="font-semibold text-zinc-900">Children</h2>
         <p className="mt-2">
-          Marketplace is not directed at children under 13.
+          Tonlists is not directed at children under 13.
         </p>
       </section>
 

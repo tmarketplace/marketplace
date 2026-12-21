@@ -126,7 +126,7 @@ async function ListingContent({
                 listing.status === "active"
                   ? "https://schema.org/InStock"
                   : "https://schema.org/SoldOut",
-              url: `https://marketplace-806.netlify.app/listings/${listing.id}`,
+              url: `https://tonlists.netlify.app/listings/${listing.id}`,
             },
           }),
         }}

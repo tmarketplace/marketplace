@@ -15,8 +15,11 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 export function listingImageUrl(imagePath: string | null): string | null {
   if (!imagePath || !url) return null;
-  // Seed/sample ads may carry a full URL instead of a storage path
-  if (imagePath.startsWith("http")) return imagePath;
+  // Seed/sample ads may carry a full URL or an inline SVG tile instead of a
+  // storage path
+  if (imagePath.startsWith("http") || imagePath.startsWith("data:")) {
+    return imagePath;
+  }
   return `${url}/storage/v1/object/public/listing-images/${imagePath}`;
 }
 

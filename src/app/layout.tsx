@@ -16,15 +16,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://marketplace-806.netlify.app"),
+  metadataBase: new URL("https://tonlists.netlify.app"),
   title: {
-    default: "Marketplace — Buy & Sell Near You",
-    template: "%s | Marketplace",
+    default: "Tonlists — Buy & Sell Near You",
+    template: "%s | Tonlists",
   },
   description:
-    "Free classifieds. Post your ads for free and chat instantly with buyers and sellers near you.",
+    "Tonlists — list anything, find everything. Free classifieds: post your ads in minutes and chat instantly with buyers and sellers near you.",
   openGraph: {
-    siteName: "Marketplace",
+    siteName: "Tonlists",
     type: "website",
     locale: "en_GB",
   },
