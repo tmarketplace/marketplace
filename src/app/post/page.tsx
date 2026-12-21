@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES } from "@/lib/constants";
+import { CATEGORIES, NIGERIAN_STATES, NO_CONDITION_CATEGORIES } from "@/lib/constants";
+
+const MAX_PHOTOS = 8;
+const MAX_PHOTO_MB = 5;
 
 export default function PostPage() {
   const { user, loading } = useAuth();
@@ -13,23 +16,55 @@ export default function PostPage() {
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
-  const [location, setLocation] = useState("");
+  const [state, setState] = useState<string>(NIGERIAN_STATES[0]);
+  const [city, setCity] = useState("");
+  const [condition, setCondition] = useState<"" | "new" | "used">("");
   const [description, setDescription] = useState("");
-  const [image, setImage] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const needsCondition = !(NO_CONDITION_CATEGORIES as readonly string[]).includes(
+    category,
+  );
 
   // Redirect guests to the login page
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
 
-  function onImageChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0] ?? null;
-    setImage(file);
-    if (preview) URL.revokeObjectURL(preview);
-    setPreview(file ? URL.createObjectURL(file) : null);
+  useEffect(() => {
+    // Condition is meaningless for services/jobs — clear it when hidden
+    if (!needsCondition) setCondition("");
+  }, [needsCondition]);
+
+  function onPhotosChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    const room = MAX_PHOTOS - photos.length;
+    const accepted = files.filter((f) => f.size <= MAX_PHOTO_MB * 1024 * 1024);
+    const tooBig = files.length - accepted.length;
+
+    if (tooBig > 0) {
+      setError(`Some photos were skipped — max ${MAX_PHOTO_MB}MB each.`);
+    } else {
+      setError(null);
+    }
+
+    const next = accepted.slice(0, Math.max(0, room));
+    if (accepted.length > next.length) {
+      setError(`You can upload up to ${MAX_PHOTOS} photos.`);
+    }
+
+    setPhotos((p) => [...p, ...next]);
+    setPreviews((p) => [...p, ...next.map((f) => URL.createObjectURL(f))]);
+    e.target.value = ""; // allow picking the same files again
+  }
+
+  function removePhoto(index: number) {
+    URL.revokeObjectURL(previews[index]);
+    setPhotos((p) => p.filter((_, i) => i !== index));
+    setPreviews((p) => p.filter((_, i) => i !== index));
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -46,29 +81,49 @@ export default function PostPage() {
       setError("Title must be at least 3 characters.");
       return;
     }
+    if (needsCondition && !condition) {
+      setError("Please choose whether the item is new or used.");
+      return;
+    }
 
     setBusy(true);
     try {
-      let imagePath: string | null = null;
-
-      if (image) {
-        const ext = image.name.split(".").pop() || "jpg";
-        imagePath = `${user.id}/${crypto.randomUUID()}.${ext}`;
+      // Upload every photo, in order — first one becomes the cover
+      const paths: string[] = [];
+      for (const photo of photos) {
+        const ext = (photo.name.split(".").pop() || "jpg").toLowerCase();
+        const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
         const { error: uploadError } = await supabase.storage
           .from("listing-images")
-          .upload(imagePath, image, { upsert: false });
+          .upload(path, photo, { upsert: false });
         if (uploadError) throw new Error(uploadError.message);
+        paths.push(path);
       }
 
-      const { error: insertError } = await supabase.from("listings").insert({
+      const location =
+        city.trim() && state ? `${city.trim()}, ${state}` : state || null;
+
+      const legacy = {
         user_id: user.id,
         title: title.trim(),
         description: description.trim(),
         price: parsedPrice,
         category,
-        location: location.trim() || null,
-        image_path: imagePath,
+        location,
+        image_path: paths[0] ?? null,
+      };
+
+      let { error: insertError } = await supabase.from("listings").insert({
+        ...legacy,
+        image_paths: paths.length > 0 ? paths : null,
+        condition: needsCondition ? condition : null,
       });
+
+      // Graceful fallback: if migration 0004 hasn't been run yet, the new
+      // columns don't exist — save with the legacy single-image shape.
+      if (insertError && /image_paths|condition/.test(insertError.message)) {
+        ({ error: insertError } = await supabase.from("listings").insert(legacy));
+      }
       if (insertError) throw new Error(insertError.message);
 
       router.push("/my-ads");
@@ -144,16 +199,49 @@ export default function PostPage() {
           </label>
         </div>
 
-        <label className="text-sm font-medium">
-          Location
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="e.g. Manchester"
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-          />
-        </label>
+        {needsCondition && (
+          <label className="text-sm font-medium">
+            Condition *
+            <select
+              value={condition}
+              onChange={(e) => setCondition(e.target.value as "" | "new" | "used")}
+              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
+            >
+              <option value="">Choose…</option>
+              <option value="new">New</option>
+              <option value="used">Used</option>
+            </select>
+          </label>
+        )}
+
+        {/* Craigslist-style location: state + city (no zip code) */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="text-sm font-medium">
+            State *
+            <select
+              value={state}
+              onChange={(e) => setState(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
+            >
+              {NIGERIAN_STATES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium">
+            City / Town
+            <input
+              type="text"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              maxLength={60}
+              placeholder="e.g. Ikeja"
+              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+            />
+          </label>
+        </div>
 
         <label className="text-sm font-medium">
           Description
@@ -166,23 +254,49 @@ export default function PostPage() {
           />
         </label>
 
-        <label className="text-sm font-medium">
-          Photo
+        <div>
+          <p className="text-sm font-medium">
+            Photos <span className="font-normal text-zinc-500">(up to {MAX_PHOTOS})</span>
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            The first photo becomes your ad&apos;s cover image.
+          </p>
           <input
             type="file"
             accept="image/*"
-            onChange={onImageChange}
-            className="mt-1 block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-zinc-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-zinc-800 hover:file:bg-zinc-200"
+            multiple
+            disabled={photos.length >= MAX_PHOTOS}
+            onChange={onPhotosChange}
+            className="mt-2 block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-zinc-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-zinc-800 hover:file:bg-zinc-200 disabled:opacity-50"
           />
-        </label>
+        </div>
 
-        {preview && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={preview}
-            alt="Preview"
-            className="h-48 w-auto max-w-full rounded-lg border border-zinc-200 object-cover"
-          />
+        {previews.length > 0 && (
+          <ul className="flex flex-wrap gap-3">
+            {previews.map((src, i) => (
+              <li key={i} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={src}
+                  alt={`Photo ${i + 1}`}
+                  className="h-24 w-24 rounded-lg border border-zinc-200 object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => removePhoto(i)}
+                  aria-label={`Remove photo ${i + 1}`}
+                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-800 text-xs text-white hover:bg-red-600"
+                >
+                  ✕
+                </button>
+                {i === 0 && (
+                  <span className="absolute bottom-1 left-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    Cover
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
 
         <button
@@ -190,7 +304,11 @@ export default function PostPage() {
           disabled={busy}
           className="rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
         >
-          {busy ? "Publishing…" : "Publish ad — free"}
+          {busy
+            ? photos.length > 0
+              ? `Uploading ${photos.length} photo${photos.length > 1 ? "s" : ""}…`
+              : "Publishing…"
+            : "Publish ad — free"}
         </button>
       </form>
     </div>

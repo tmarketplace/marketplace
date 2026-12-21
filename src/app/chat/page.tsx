@@ -12,7 +12,7 @@ import {
   type Conversation,
   type Message,
 } from "@/lib/chat";
-import { formatPrice, listingImageUrl, timeAgo } from "@/lib/listings";
+import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
 
 type Row = {
   conv: Conversation;
@@ -154,10 +154,10 @@ export default function InboxPage() {
               className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm hover:border-emerald-600"
             >
               <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-100 flex items-center justify-center">
-                {listing && listingImageUrl(listing.image_path) ? (
+                {listing && listingCoverImage(listing) ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={listingImageUrl(listing.image_path)!}
+                    src={listingCoverImage(listing)!}
                     alt=""
                     className="h-full w-full object-cover"
                   />

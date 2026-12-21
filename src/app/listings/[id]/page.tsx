@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
-import { formatPrice, listingImageUrl, timeAgo } from "@/lib/listings";
+import { formatPrice, listingImages, timeAgo } from "@/lib/listings";
 import ChatButton from "@/components/ChatButton";
 import ReportButton from "@/components/ReportButton";
+import ImageGallery from "@/components/ImageGallery";
 
 async function getListing(id: string) {
   const { data } = await supabase
@@ -26,10 +27,11 @@ export async function generateMetadata(
 
   const price = formatPrice(listing.price);
   const place = listing.location ? ` in ${listing.location}` : "";
-  const description = `${price}${place} — ${listing.title}. ${
+  const conditionLabel = listing.condition ? `${listing.condition === "new" ? "New" : "Used"} — ` : "";
+  const description = `${conditionLabel}${price}${place} — ${listing.title}. ${
     listing.description || "View details and chat with the seller."
   }`.slice(0, 160);
-  const image = listingImageUrl(listing.image_path);
+  const image = listingImages(listing).find((src) => src.startsWith("http")) ?? null;
 
   return {
     title: `${listing.title} — ${price}${place}`,
@@ -66,28 +68,30 @@ async function ListingContent({
 
   if (error || !listing) notFound();
 
-  const imageUrl = listingImageUrl(listing.image_path);
+  const images = listingImages(listing);
+  const conditionBadge =
+    listing.condition === "new" ? "New" : listing.condition === "used" ? "Used" : null;
 
   return (
     <>
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="aspect-[4/3] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 flex items-center justify-center">
-          {imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageUrl}
-              alt={listing.title}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <span className="text-6xl">🏷️</span>
-          )}
-        </div>
+        <ImageGallery images={images} alt={listing.title} />
 
         <div>
           <span className="inline-block rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700">
             {listing.category}
           </span>
+          {conditionBadge && (
+            <span
+              className={`ml-2 inline-block rounded-full border px-3 py-1 text-xs font-semibold ${
+                listing.condition === "new"
+                  ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+                  : "border-zinc-300 bg-zinc-100 text-zinc-700"
+              }`}
+            >
+              {conditionBadge}
+            </span>
+          )}
           <h1 className="mt-3 text-2xl font-bold">{listing.title}</h1>
           <p className="mt-2 text-3xl font-bold text-emerald-700">
             {formatPrice(listing.price)}
@@ -117,7 +121,13 @@ async function ListingContent({
             "@type": "Product",
             name: listing.title,
             description: listing.description || undefined,
-            image: imageUrl ? [imageUrl] : undefined,
+            image: images.filter((src) => src.startsWith("http")),
+            itemCondition:
+              listing.condition === "new"
+                ? "https://schema.org/NewCondition"
+                : listing.condition === "used"
+                  ? "https://schema.org/UsedCondition"
+                  : undefined,
             offers: {
               "@type": "Offer",
               price: listing.price,

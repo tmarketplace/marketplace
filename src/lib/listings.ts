@@ -7,6 +7,8 @@ export type Listing = {
   category: string;
   location: string | null;
   image_path: string | null;
+  image_paths?: string[] | null;
+  condition?: "new" | "used" | null;
   status: string;
   created_at: string;
 };
@@ -21,6 +23,29 @@ export function listingImageUrl(imagePath: string | null): string | null {
     return imagePath;
   }
   return `${url}/storage/v1/object/public/listing-images/${imagePath}`;
+}
+
+/** All displayable images for an ad, in upload order (newest format first). */
+export function listingImages(listing: {
+  image_paths?: string[] | null;
+  image_path?: string | null;
+}): string[] {
+  const paths =
+    listing.image_paths && listing.image_paths.length > 0
+      ? listing.image_paths
+      : listing.image_path
+        ? [listing.image_path]
+        : [];
+  return paths
+    .map(listingImageUrl)
+    .filter((p): p is string => p !== null);
+}
+
+/** The cover image (first photo) — what cards and chat thumbnails show. */
+export function listingCoverImage(
+  listing: { image_paths?: string[] | null; image_path?: string | null },
+): string | null {
+  return listingImages(listing)[0] ?? null;
 }
 
 export function formatPrice(price: number): string {

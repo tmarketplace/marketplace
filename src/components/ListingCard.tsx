@@ -1,14 +1,14 @@
 import Link from "next/link";
 import type { Listing } from "@/lib/listings";
-import { formatPrice, listingImageUrl, timeAgo } from "@/lib/listings";
+import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
 
 export default function ListingCard({ listing }: { listing: Listing }) {
-  const imageUrl = listingImageUrl(listing.image_path);
+  const imageUrl = listingCoverImage(listing);
 
   return (
     <Link
       href={`/listings/${listing.id}`}
-      className="group flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm hover:border-emerald-600"
+      className="group relative flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm hover:border-emerald-600"
     >
       <div className="aspect-[4/3] bg-zinc-100 flex items-center justify-center overflow-hidden">
         {imageUrl ? (
@@ -23,6 +23,19 @@ export default function ListingCard({ listing }: { listing: Listing }) {
           <span className="text-3xl">🏷️</span>
         )}
       </div>
+
+      {listing.condition && (
+        <span
+          className={`absolute left-2 top-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+            listing.condition === "new"
+              ? "bg-emerald-600 text-white"
+              : "bg-zinc-900/80 text-white"
+          }`}
+        >
+          {listing.condition === "new" ? "New" : "Used"}
+        </span>
+      )}
+
       <div className="flex flex-1 flex-col p-3">
         <span className="text-base font-semibold text-emerald-700">
           {formatPrice(listing.price)}

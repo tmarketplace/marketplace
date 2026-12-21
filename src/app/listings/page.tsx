@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES } from "@/lib/constants";
+import { CATEGORIES, NIGERIAN_STATES } from "@/lib/constants";
 import ListingCard from "@/components/ListingCard";
 
 export const PAGE_SIZE = 24;
@@ -16,6 +16,9 @@ export type ListingQuery = {
   category?: string;
   q?: string;
   location?: string;
+  state?: string;
+  city?: string;
+  condition?: string;
   sort?: string;
   min?: string;
   max?: string;
@@ -37,6 +40,9 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   if (m.q) params.set("q", String(m.q));
   if (m.category) params.set("category", String(m.category));
   if (m.location) params.set("location", String(m.location));
+  if (m.state) params.set("state", String(m.state));
+  if (m.city) params.set("city", String(m.city));
+  if (m.condition) params.set("condition", String(m.condition));
   if (m.sort && m.sort !== "newest") params.set("sort", String(m.sort));
   if (m.min) params.set("min", String(m.min));
   if (m.max) params.set("max", String(m.max));
@@ -77,7 +83,7 @@ function FilterChips({ category }: { category?: string }) {
 }
 
 async function Results({ query }: { query: ListingQuery }) {
-  const { category, q, location, sort, min, max, page = 1 } = query;
+  const { category, q, location, state, city, condition, sort, min, max, page = 1 } = query;
 
   let builder = supabase
     .from("listings")
@@ -87,6 +93,11 @@ async function Results({ query }: { query: ListingQuery }) {
   if (category) builder = builder.eq("category", category);
   if (q) builder = builder.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
   if (location) builder = builder.ilike("location", `%${location}%`);
+  if (state) builder = builder.ilike("location", `%${state}%`);
+  if (city) builder = builder.ilike("location", `%${city}%`);
+  if (condition === "new" || condition === "used") {
+    builder = builder.eq("condition", condition);
+  }
   if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
   if (max && !Number.isNaN(Number(max))) builder = builder.lte("price", Number(max));
 
@@ -183,7 +194,7 @@ const SORT_OPTIONS = [
 ];
 
 function SearchPanel({ query }: { query: ListingQuery }) {
-  const { category, q, location, sort = "newest", min, max } = query;
+  const { category, q, location, state, city, condition, sort = "newest", min, max } = query;
 
   return (
     <>
@@ -202,6 +213,9 @@ function SearchPanel({ query }: { query: ListingQuery }) {
         />
         {category && <input type="hidden" name="category" value={category} />}
         {location && <input type="hidden" name="location" value={location} />}
+        {state && <input type="hidden" name="state" value={state} />}
+        {city && <input type="hidden" name="city" value={city} />}
+        {condition && <input type="hidden" name="condition" value={condition} />}
         {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
         {min && <input type="hidden" name="min" value={min} />}
         {max && <input type="hidden" name="max" value={max} />}
@@ -220,16 +234,46 @@ function SearchPanel({ query }: { query: ListingQuery }) {
       >
         {q && <input type="hidden" name="q" value={q} />}
         {category && <input type="hidden" name="category" value={category} />}
+        {location && <input type="hidden" name="location" value={location} />}
 
         <label className="text-xs font-medium text-zinc-600">
-          Location
+          State
+          <select
+            name="state"
+            defaultValue={state ?? ""}
+            className="mt-1 block w-40 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
+          >
+            <option value="">All states</option>
+            {NIGERIAN_STATES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="text-xs font-medium text-zinc-600">
+          City
           <input
             type="text"
-            name="location"
-            defaultValue={location ?? ""}
-            placeholder="e.g. Lagos"
-            className="mt-1 block w-36 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
+            name="city"
+            defaultValue={city ?? ""}
+            placeholder="e.g. Ikeja"
+            className="mt-1 block w-32 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
           />
+        </label>
+
+        <label className="text-xs font-medium text-zinc-600">
+          Condition
+          <select
+            name="condition"
+            defaultValue={condition ?? ""}
+            className="mt-1 block w-32 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
+          >
+            <option value="">Any</option>
+            <option value="new">New</option>
+            <option value="used">Used</option>
+          </select>
         </label>
 
         <label className="text-xs font-medium text-zinc-600">
@@ -307,6 +351,9 @@ async function ListingsShell({
     category: first(params.category),
     q: first(params.q),
     location: first(params.location),
+    state: first(params.state),
+    city: first(params.city),
+    condition: first(params.condition),
     sort: first(params.sort),
     min: first(params.min),
     max: first(params.max),

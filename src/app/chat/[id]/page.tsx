@@ -11,7 +11,7 @@ import {
   type Conversation,
   type Message,
 } from "@/lib/chat";
-import { formatPrice, listingImageUrl, timeAgo } from "@/lib/listings";
+import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
 
 export default function ThreadPage() {
   return (
@@ -87,7 +87,7 @@ function ThreadContent() {
       const [listingRes, profileRes, messagesRes] = await Promise.all([
         supabase
           .from("listings")
-          .select("id, title, price, image_path, user_id")
+          .select("id, title, price, image_path, image_paths, user_id")
           .eq("id", conversation.listing_id)
           .maybeSingle(),
         supabase
@@ -257,10 +257,10 @@ function ThreadContent() {
             <p className="text-xs text-zinc-500">Deleted ad</p>
           )}
         </div>
-        {listing && listingImageUrl(listing.image_path) && (
+        {listing && listingCoverImage(listing) && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={listingImageUrl(listing.image_path)!}
+            src={listingCoverImage(listing)!}
             alt=""
             className="h-10 w-10 shrink-0 rounded-lg object-cover"
           />

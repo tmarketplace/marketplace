@@ -22,6 +22,7 @@ export type ChatListing = {
   title: string;
   price: number;
   image_path: string | null;
+  image_paths?: string[] | null;
   user_id: string;
 };
 

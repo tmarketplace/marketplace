@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import { formatPrice, listingImageUrl, timeAgo, type Listing } from "@/lib/listings";
+import { formatPrice, listingCoverImage, timeAgo, type Listing } from "@/lib/listings";
 
 export default function MyAdsPage() {
   const { user, loading } = useAuth();
@@ -102,7 +102,7 @@ export default function MyAdsPage() {
 
       <ul className="mt-6 flex flex-col gap-3">
         {listings.map((listing) => {
-          const imageUrl = listingImageUrl(listing.image_path);
+          const imageUrl = listingCoverImage(listing);
           return (
             <li
               key={listing.id}
