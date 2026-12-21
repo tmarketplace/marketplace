@@ -20,7 +20,6 @@ const MAX_PHOTO_MB = 5;
 type PhotoItem = {
   file: File;
   hash: string; // "" = could not hash → duplicate check skipped
-  seenBefore: boolean; // this user uploaded this picture previously
   preview: string;
 };
 
@@ -151,15 +150,14 @@ export default function PostPage() {
 
     const added: PhotoItem[] = [];
     let blockedByOthers = 0;
-    let seenByMe = 0;
+    let blockedByMe = 0;
 
     for (const file of inBudget) {
       // 1. Fingerprint the picture (skip check if we can't read it)
       let hash = "";
-      let seenBefore = false;
       try {
         hash = await imageHash(file);
-        // 2. Has anyone uploaded this picture before?
+        // 2. Has this picture ever been uploaded — by anyone?
         const { data: owner, error: rpcError } = await supabase.rpc(
           "photo_owner",
           { p_hash: hash },
@@ -167,21 +165,16 @@ export default function PostPage() {
         if (!rpcError && owner) {
           if (owner !== user!.id) {
             blockedByOthers++;
-            continue; // reject: someone else's photo
+          } else {
+            blockedByMe++;
           }
-          seenByMe++;
-          seenBefore = true; // my own photo — warn but allow
+          continue; // reject: picture already used before
         }
       } catch {
         hash = ""; // couldn't hash → no duplicate check for this file
       }
 
-      added.push({
-        file,
-        hash,
-        seenBefore,
-        preview: URL.createObjectURL(file),
-      });
+      added.push({ file, hash, preview: URL.createObjectURL(file) });
     }
 
     setPhotos((p) => [...p, ...added]);
@@ -190,9 +183,9 @@ export default function PostPage() {
       setError(
         `${blockedByOthers} photo${blockedByOthers > 1 ? "s were" : " was"} rejected: another user has already uploaded that image. Please use a new picture.`,
       );
-    } else if (seenByMe > 0) {
-      setNotice(
-        `Heads up — you already uploaded ${seenByMe === 1 ? "this photo" : "these photos"} before. Added anyway, but consider using fresh pictures.`,
+    } else if (blockedByMe > 0) {
+      setError(
+        `${blockedByMe} photo${blockedByMe > 1 ? "s were" : " was"} rejected: you already uploaded ${blockedByMe === 1 ? "this picture" : "these pictures"} before. Please use a new picture.`,
       );
     }
   }
@@ -318,7 +311,7 @@ export default function PostPage() {
 
       // Record photo fingerprints so duplicates can be blocked later.
       // (Silent failure is fine — protection activates once 0006 is run.)
-      const fresh = photos.filter((p) => p.hash && !p.seenBefore);
+      const fresh = photos.filter((p) => p.hash);
       if (fresh.length > 0) {
         await supabase.from("photos").insert(
           fresh.map((p) => ({
@@ -535,8 +528,8 @@ export default function PostPage() {
           </p>
           <p className="mt-0.5 text-xs text-zinc-500">
             First photo = cover. Every photo is watermarked with{" "}
-            <strong>Tonlists</strong>, and pictures already used by someone else
-            are rejected.
+            <strong>Tonlists</strong>, and any picture uploaded before — by you
+            or anyone else — is rejected.
           </p>
           <input
             type="file"
@@ -571,11 +564,6 @@ export default function PostPage() {
                     Cover
                   </span>
                 )}
-                {photo.seenBefore && (
-                  <span className="absolute bottom-1 right-1 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                    seen before
-                  </span>
-                )}
               </li>
             ))}
           </ul>
@@ -586,11 +574,7 @@ export default function PostPage() {
           disabled={busy}
           className="rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
         >
-          {busy
-            ? photos.length > 0
-              ? `Watermarking & uploading ${photos.length} photo${photos.length > 1 ? "s" : ""}…`
-              : "Publishing…"
-            : "Publish ad — free"}
+          {busy ? "Publishing…" : "Publish ad — free"}
         </button>
       </form>
     </div>
