@@ -1,9 +1,54 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { formatPrice, listingImageUrl, timeAgo } from "@/lib/listings";
 import ChatButton from "@/components/ChatButton";
+import ReportButton from "@/components/ReportButton";
+
+async function getListing(id: string) {
+  const { data } = await supabase
+    .from("listings")
+    .select("*")
+    .eq("id", id)
+    .eq("status", "active")
+    .maybeSingle();
+  return data;
+}
+
+export async function generateMetadata(
+  props: PageProps<"/listings/[id]">,
+): Promise<Metadata> {
+  const { id } = await props.params;
+  const listing = await getListing(id);
+  if (!listing) return { title: "Ad not found" };
+
+  const price = formatPrice(listing.price);
+  const place = listing.location ? ` in ${listing.location}` : "";
+  const description = `${price}${place} — ${listing.title}. ${
+    listing.description || "View details and chat with the seller."
+  }`.slice(0, 160);
+  const image = listingImageUrl(listing.image_path);
+
+  return {
+    title: `${listing.title} — ${price}${place}`,
+    description,
+    alternates: { canonical: `/listings/${id}` },
+    openGraph: {
+      title: listing.title,
+      description,
+      type: "article",
+      images: image ? [{ url: image }] : undefined,
+    },
+    twitter: {
+      card: image ? "summary_large_image" : "summary",
+      title: listing.title,
+      description,
+      images: image ? [image] : undefined,
+    },
+  };
+}
 
 async function ListingContent({
   params,
@@ -58,8 +103,34 @@ async function ListingContent({
             Stay safe: meet in a public place, inspect items before paying, and
             never send money in advance.
           </p>
+
+          <ReportButton listingId={listing.id} sellerId={listing.user_id} />
         </div>
       </div>
+
+      {/* Structured data: lets Google show price & item info in results */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "Product",
+            name: listing.title,
+            description: listing.description || undefined,
+            image: imageUrl ? [imageUrl] : undefined,
+            offers: {
+              "@type": "Offer",
+              price: listing.price,
+              priceCurrency: "NGN",
+              availability:
+                listing.status === "active"
+                  ? "https://schema.org/InStock"
+                  : "https://schema.org/SoldOut",
+              url: `https://marketplace-806.netlify.app/listings/${listing.id}`,
+            },
+          }),
+        }}
+      />
 
       <div className="mt-8">
         <h2 className="text-lg font-semibold">Description</h2>

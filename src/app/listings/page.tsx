@@ -6,6 +6,12 @@ import ListingCard from "@/components/ListingCard";
 
 export const PAGE_SIZE = 24;
 
+export const metadata = {
+  title: "Browse Ads",
+  description:
+    "Search free classified ads by keyword, category, location and price. Sort by newest or price.",
+};
+
 export type ListingQuery = {
   category?: string;
   q?: string;

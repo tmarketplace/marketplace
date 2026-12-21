@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/lib/auth";
 import Header from "@/components/Header";
+import Footer from "@/components/Footer";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,9 +16,19 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Marketplace — Buy & Sell Near You",
+  metadataBase: new URL("https://marketplace-806.netlify.app"),
+  title: {
+    default: "Marketplace — Buy & Sell Near You",
+    template: "%s | Marketplace",
+  },
   description:
-    "Free classified ads. Post your ads for free and chat with buyers and sellers.",
+    "Free classifieds. Post your ads for free and chat instantly with buyers and sellers near you.",
+  openGraph: {
+    siteName: "Marketplace",
+    type: "website",
+    locale: "en_GB",
+  },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -30,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AuthProvider>
           <Header />
           <main className="flex-1 flex flex-col">{children}</main>
+          <Footer />
         </AuthProvider>
       </body>
     </html>

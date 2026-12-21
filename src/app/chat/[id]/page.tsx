@@ -235,7 +235,7 @@ function ThreadContent() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col px-4 py-6">
+    <div className="mx-auto flex h-[calc(100dvh-132px)] min-h-[420px] w-full max-w-2xl flex-col px-4 py-4">
       {/* Header */}
       <div className="flex items-center gap-3 border-b border-zinc-200 pb-3">
         <Link
@@ -274,7 +274,7 @@ function ThreadContent() {
       </p>
 
       {/* Messages */}
-      <div className="mt-3 min-h-[50vh] flex-1 space-y-2 overflow-y-auto pb-2">
+      <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pb-2">
         {messages.length === 0 && (
           <p className="py-10 text-center text-sm text-zinc-500">
             No messages yet — say hello 👋
