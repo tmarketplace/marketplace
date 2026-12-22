@@ -56,17 +56,27 @@ export default function LoginPage() {
               placeholder="you@example.com"
             />
           </label>
-          <label className="text-sm font-medium">
-            Password
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-              placeholder="Your password"
-            />
-          </label>
+          <div>
+            <label className="text-sm font-medium">
+              Password
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+                placeholder="Your password"
+              />
+            </label>
+            <div className="mt-1 text-right">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-emerald-700 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+          </div>
           <button
             type="submit"
             disabled={busy}

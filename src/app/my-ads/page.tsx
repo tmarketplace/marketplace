@@ -149,6 +149,12 @@ export default function MyAdsPage() {
               </div>
 
               <div className="flex flex-col gap-1.5 justify-center">
+                <Link
+                  href={`/my-ads/${listing.id}/edit`}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-center text-xs font-medium hover:border-emerald-600"
+                >
+                  Edit
+                </Link>
                 <button
                   onClick={() => markSold(listing)}
                   className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-emerald-600"

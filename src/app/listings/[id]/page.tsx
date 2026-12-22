@@ -35,6 +35,9 @@ export async function generateMetadata(
     listing.description || "View details and chat with the seller."
   }`.slice(0, 160);
   const image = listingImages(listing).find((src) => src.startsWith("http")) ?? null;
+  // Branded fallback — must be set explicitly: a page-level openGraph object
+  // without `images` would otherwise lose the file-based opengraph-image.
+  const fallbackImage = { url: "/opengraph-image", width: 1200, height: 630 };
 
   return {
     title: `${listing.title} — ${price}${place}`,
@@ -44,13 +47,13 @@ export async function generateMetadata(
       title: listing.title,
       description,
       type: "article",
-      images: image ? [{ url: image }] : undefined,
+      images: image ? [{ url: image }] : [fallbackImage],
     },
     twitter: {
-      card: image ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title: listing.title,
       description,
-      images: image ? [image] : undefined,
+      images: image ? [image] : ["/opengraph-image"],
     },
   };
 }

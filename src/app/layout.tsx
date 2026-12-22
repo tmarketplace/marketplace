@@ -28,6 +28,9 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_GB",
   },
+  twitter: {
+    card: "summary_large_image",
+  },
   robots: { index: true, follow: true },
 };
 
