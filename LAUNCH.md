@@ -7,42 +7,37 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-**Status: Phases A, B, D, E are built, tested and LIVE. Phase 1 (Admin
-Foundation) is BUILT and waiting to go live — see below. Phase C (emails)
-is still blocked on Tony's real email.**
+**Status: Phases A, B, D, E AND Phase 1 (Admin Foundation) are LIVE.
+Only one phase left: C (emails) — blocked on Tony's real email.**
 
-### 🆕 Phase 1 — Admin Foundation (built 23 Dec 2026, NOT yet deployed)
-- **Database `0010_admin_foundation.sql`** (= `RUN-THIS-IN-SUPABASE-3.sql`
-  on the Desktop, **not run yet**): staff roles (owner / administrator /
-  moderator / support / finance), 17 granular permissions, `has_permission()`,
-  `admin_me()`, owner-protection triggers, audit log + triggers
-  (`admin_audit_logs`, auto-logs approve/reject/hide/restore/delete)
+### ✅ Phase 1 — Admin Foundation (LIVE 23 Dec 2026)
+- **Database `0010_admin_foundation.sql`** ran in Supabase: staff roles
+  (owner / administrator / moderator / support / finance), 17 granular
+  permissions, `has_permission()`, `admin_me()`, owner-protection triggers,
+  audit log + triggers (`admin_audit_logs` — auto-logs approve/reject/hide/
+  restore/delete). Tony is `owner`/`active` in `admin_staff`; his missing
+  `admin_users` row was added too (the old PART 3 placeholder email had
+  never been replaced, which is why `/admin` used to deny him)
 - **New admin UI** (split from the old 675-line page): sidebar layout with
   `/admin` (dashboard), `/admin/moderation`, `/admin/ads`, `/admin/reports`,
   `/admin/staff` (owner only), `/admin/audit` — every page checks permissions
   and the database enforces them regardless
-- **Verified:** typecheck + `next build` clean (all 6 routes), lint clean in
-  all new files, SQL validated with a real PostgreSQL grammar parser,
-  baseline tests 50/50 still passing (test-chat 13, test-moderation 20,
-  test-dupes 9, test-report 8)
-- **New test:** `node scripts/test-rbac.mjs` — SKIPs until
+- **Verified & deployed:** SQL grammar-parsed pre-run, post-run API probes
+  all green, typecheck + `next build` clean (all 6 routes), lint clean,
+  baseline tests 50/50 passing, live on Netlify 23 Dec 2026
+- **Test:** `node scripts/test-rbac.mjs` — SKIPs until
   `SUPABASE_SERVICE_ROLE_KEY` is in `.env.local` (same gate as test-admin-ads)
-- **TO GO LIVE (in order):**
-  1. Run `RUN-THIS-IN-SUPABASE-3.sql` in the Supabase SQL Editor, then
-     `select * from public.admin_staff;` must show your row with role `owner`
-  2. `netlify.cmd deploy --prod` (stop anything on port 3000 first)
-  3. Open `/admin` — sidebar, dashboard stats and Audit log should work
 
 ### ✅ Working in production right now
 - **Phase A:** password reset pages, full ad editing, branded share image
 - **Phase B:** moderation — every new/edited ad waits in `/admin` queue until
-  Tony approves. SQL `0007` + `0008` **run**; Tony's account (`tony@gmail.com`)
-  **is admin**; approve/reject tested live and working
+  Tony approves. SQL `0007` + `0008` **run**; Tony's account **is admin**
+  (`admin_users` + `admin_staff` owner); approve/reject tested live and working
 - **Phase D:** branded 404 page live; GoatCounter script built but **inactive**
   (no site code set yet)
-- **Phase E:** admin ad manager live — `/admin` has 3 tabs (Queue / All ads /
-  Reports) + stats, search, owner emails, hide/restore/delete. SQL `0009`
-  **run** via `RUN-THIS-IN-SUPABASE-2.sql`
+- **Phase E:** admin ad manager — now split across `/admin/ads` (all ads with
+  search, owner emails, hide/restore/delete), `/admin/moderation` (queue) and
+  `/admin/reports`. SQL `0009` **run** via `RUN-THIS-IN-SUPABASE-2.sql`
 - **Tests:** 50/50 passing (`test-chat`, `test-moderation`, `test-dupes`,
   `test-report`); 2 SKIP until keys arrive (`test-notify`, `test-admin-ads`)
 - **Git:** everything committed and pushed to GitHub `master`
