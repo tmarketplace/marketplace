@@ -7,7 +7,31 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-**Status: Phases A, B, D, E are built, tested and LIVE. One phase left: C (emails).**
+**Status: Phases A, B, D, E are built, tested and LIVE. Phase 1 (Admin
+Foundation) is BUILT and waiting to go live — see below. Phase C (emails)
+is still blocked on Tony's real email.**
+
+### 🆕 Phase 1 — Admin Foundation (built 23 Dec 2026, NOT yet deployed)
+- **Database `0010_admin_foundation.sql`** (= `RUN-THIS-IN-SUPABASE-3.sql`
+  on the Desktop, **not run yet**): staff roles (owner / administrator /
+  moderator / support / finance), 17 granular permissions, `has_permission()`,
+  `admin_me()`, owner-protection triggers, audit log + triggers
+  (`admin_audit_logs`, auto-logs approve/reject/hide/restore/delete)
+- **New admin UI** (split from the old 675-line page): sidebar layout with
+  `/admin` (dashboard), `/admin/moderation`, `/admin/ads`, `/admin/reports`,
+  `/admin/staff` (owner only), `/admin/audit` — every page checks permissions
+  and the database enforces them regardless
+- **Verified:** typecheck + `next build` clean (all 6 routes), lint clean in
+  all new files, SQL validated with a real PostgreSQL grammar parser,
+  baseline tests 50/50 still passing (test-chat 13, test-moderation 20,
+  test-dupes 9, test-report 8)
+- **New test:** `node scripts/test-rbac.mjs` — SKIPs until
+  `SUPABASE_SERVICE_ROLE_KEY` is in `.env.local` (same gate as test-admin-ads)
+- **TO GO LIVE (in order):**
+  1. Run `RUN-THIS-IN-SUPABASE-3.sql` in the Supabase SQL Editor, then
+     `select * from public.admin_staff;` must show your row with role `owner`
+  2. `netlify.cmd deploy --prod` (stop anything on port 3000 first)
+  3. Open `/admin` — sidebar, dashboard stats and Audit log should work
 
 ### ✅ Working in production right now
 - **Phase A:** password reset pages, full ad editing, branded share image

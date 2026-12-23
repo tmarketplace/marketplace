@@ -223,6 +223,8 @@ check("owner can still delete own ad", !ownDel, ownDel?.message);
 
 // --- Cleanup -------------------------------------------------------------
 await svc.from("listings").delete().in("id", [r3.data.id]);
+// Audit rows this test triggered (0010 logs admin status changes)
+await svc.from("admin_audit_logs").delete().in("actor_id", [a.user.id, b.user.id]);
 await aClient.auth.signOut();
 await bClient.auth.signOut();
 
