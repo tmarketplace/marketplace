@@ -146,7 +146,7 @@ create policy "Users can view their own reports"
 drop policy if exists "Admins can update reports" on public.reports;
 create policy "Admins can update reports"
   on public.reports for update
-  using (select public.is_admin());
+  using (public.is_admin());
 
 -- Let PostgREST pick up the new function and policies immediately
 notify pgrst, 'reload schema';
