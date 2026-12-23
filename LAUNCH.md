@@ -61,9 +61,13 @@ review queue until you approve it. Buyers never see unapproved ads.
    + the admin snippet (Dashboard → SQL Editor → New query → paste → edit
    your login email at the bottom → Run)
 2. You're the admin once that query shows your email in the results table
-3. Open **https://tonlists.netlify.app/admin** — approve/reject from the
-   queue; reported ads appear under "Reports" with a one-click "Hide ad"
-4. Your "My ads" page shows a 🛠 Moderation link with the waiting count
+3. Run `RUN-THIS-IN-SUPABASE-2.sql` (= `0009_admin_ads.sql`, no edits
+   needed) — this adds the full ad manager
+4. Open **https://tonlists.netlify.app/admin** — three tabs:
+   **Queue** (approve/reject), **All ads** (search any ad, see its owner,
+   hide/restore/delete), **Reports** (mark reviewed/dismiss/Hide ad),
+   with live stats across the top
+5. Your "My ads" page shows a 🛠 Moderation link with the waiting count
 
 Notes:
 
@@ -82,6 +86,7 @@ Notes:
 - **Reports + pending ads** are reviewed at `/admin` (after 0007 is run)
 - **Automated tests:** `node scripts/test-chat.mjs`, `node scripts/test-report.mjs`,
   `node scripts/test-dupes.mjs`, `node scripts/test-moderation.mjs`,
+  `node scripts/test-admin-ads.mjs` (needs service role key in `.env.local`),
   `node scripts/test-notify.mjs` (needs email setup below + `npm run dev`)
 - **Deploy:** `netlify.cmd deploy --prod` (stop `npm run dev` first)
 - **Email confirmation** in Supabase Auth is OFF for fast signup — turn it on
