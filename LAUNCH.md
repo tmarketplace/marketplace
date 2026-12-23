@@ -51,12 +51,35 @@ find everything. Post your ad in under a minute: tonlists.netlify.app"*
 - Reply fast to reports — trust is what beats Jiji
 - Add location deep-links and price guides for popular categories
 
-## 5. Housekeeping
+## 5. Moderation (you approve ads before they go live)
+
+Every **new**, **edited**, **relisted** or **resubmitted** ad waits in a
+review queue until you approve it. Buyers never see unapproved ads.
+
+1. Run `supabase/migrations/0007_moderation.sql` **and then**
+   `0008_chat_read_clock.sql` in the Supabase SQL Editor
+   (Dashboard → SQL Editor → New query → paste the file → Run, twice)
+2. Still in the SQL Editor, run the snippet at the **bottom of 0007**
+   with your login email — that makes you the admin
+3. Open **https://tonlists.netlify.app/admin** — approve/reject from the
+   queue; reported ads appear under "Reports" with a one-click "Hide ad"
+4. Your "My ads" page shows a 🛠 Moderation link with the waiting count
+
+Notes:
+
+- Existing ads stay live — only posts made from now on go through review
+- A rejected ad goes back to the queue automatically when its owner edits it
+- Re-running the seed script later puts seed ads in review too — approve
+  them in /admin (or add `tonlists.seed@mailinator.com` to `admin_users`)
+- Test it anytime: `node scripts/test-moderation.mjs`
+
+## 6. Housekeeping
 
 - **Seed ads** (14 demo ads) are owned by `tonlists.seed@mailinator.com` /
   `TonlistsSeed2026!` — log in → "My ads" → delete them as real ads replace them
-- **Reports** are reviewed in Supabase → Table Editor → `reports`
-- **Automated tests:** `node scripts/test-chat.mjs`, `node scripts/test-report.mjs`
+- **Reports + pending ads** are reviewed at `/admin` (after 0007 is run)
+- **Automated tests:** `node scripts/test-chat.mjs`, `node scripts/test-report.mjs`,
+  `node scripts/test-dupes.mjs`, `node scripts/test-moderation.mjs`
 - **Deploy:** `netlify.cmd deploy --prod` (stop `npm run dev` first)
 - **Email confirmation** in Supabase Auth is OFF for fast signup — turn it on
   in the dashboard once you have real users fighting spam

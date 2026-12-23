@@ -423,7 +423,8 @@ function EditAdContent() {
         </Link>
       </div>
       <p className="mt-1 text-sm text-zinc-600">
-        Update the details below. Your ad stays live with the changes.
+        Update the details below. Your changes are reviewed before your ad
+        shows publicly again.
       </p>
 
       {error && (

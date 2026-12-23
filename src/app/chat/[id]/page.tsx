@@ -13,6 +13,25 @@ import {
 } from "@/lib/chat";
 import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
 
+// Mark a thread read using the SERVER clock (mark_conversation_read, added
+// in 0008_chat_read_clock.sql). Message created_at uses the same clock, so a
+// device with a lagging clock can't leave the unread badge stuck. Falls back
+// to the legacy client-clock write if the migration hasn't been run yet.
+async function markConversationRead(
+  conversationId: string,
+  side: "buyer" | "seller",
+) {
+  const { error } = await supabase.rpc("mark_conversation_read", {
+    p_conversation_id: conversationId,
+  });
+  if (error && /does not exist|could not find the function/i.test(error.message)) {
+    await supabase
+      .from("conversations")
+      .update({ [`${side}_last_read`]: new Date().toISOString() })
+      .eq("id", conversationId);
+  }
+}
+
 export default function ThreadPage() {
   return (
     <Suspense
@@ -111,14 +130,9 @@ function ThreadContent() {
       setMessages(messagesRes.data ?? []);
       setStatus("ready");
 
-      // Mark as read
+      // Mark as read (server clock — see markConversationRead)
       const side = conversation.buyer_id === user!.id ? "buyer" : "seller";
-      await supabase
-        .from("conversations")
-        .update({
-          [`${side}_last_read`]: new Date().toISOString(),
-        })
-        .eq("id", conversationId);
+      await markConversationRead(conversationId, side);
     }
 
     load();
@@ -149,10 +163,7 @@ function ThreadContent() {
 
           // Keep my read pointer fresh while the thread is open
           const side = isBuyerRef.current ? "buyer" : "seller";
-          supabase
-            .from("conversations")
-            .update({ [`${side}_last_read`]: new Date().toISOString() })
-            .eq("id", conversationId);
+          markConversationRead(conversationId, side);
         },
       )
       .subscribe();

@@ -9,11 +9,12 @@ import ReportButton from "@/components/ReportButton";
 import ImageGallery from "@/components/ImageGallery";
 
 async function getListing(id: string) {
+  // No status filter here: RLS decides who may see what (the public only
+  // ever gets 'active' rows; owners and admins also see their own/queued ads).
   const { data } = await supabase
     .from("listings")
     .select("*")
     .eq("id", id)
-    .eq("status", "active")
     .maybeSingle();
   return data;
 }
@@ -69,7 +70,6 @@ async function ListingContent({
     .from("listings")
     .select("*")
     .eq("id", id)
-    .eq("status", "active")
     .maybeSingle();
 
   if (error || !listing) notFound();
@@ -81,6 +81,15 @@ async function ListingContent({
 
   return (
     <>
+      {listing.status !== "active" && (
+        <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {listing.status === "pending" &&
+            "⏳ This ad is waiting for review — it's hidden from search and listings until approved."}
+          {listing.status === "removed" &&
+            "This ad was rejected and isn't visible to the public. Edit it to resubmit for review."}
+          {listing.status === "sold" && "This ad is marked as sold."}
+        </div>
+      )}
       <div className="grid gap-6 md:grid-cols-2">
         <ImageGallery images={images} alt={listing.title} />
 

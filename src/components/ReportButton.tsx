@@ -32,6 +32,9 @@ export default function ReportButton({
 
   if (loading) return null;
 
+  // Owners can't report their own ads — keeps the moderation queue clean.
+  if (user && user.id === sellerId) return null;
+
   if (state === "done") {
     return (
       <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">

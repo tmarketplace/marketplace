@@ -141,12 +141,19 @@ const { data: unreadBefore } = await sellerClient.rpc("my_unread_count");
 check("seller unread count = 1", unreadBefore === 1, `got ${unreadBefore}`);
 
 // --- 10. Seller opens thread → count resets -----------------------------
-await sellerClient
-  .from("conversations")
-  .update({ seller_last_read: new Date().toISOString() })
-  .eq("id", conv.id);
-const { data: unreadAfter } = await sellerClient.rpc("my_unread_count");
-check("unread resets to 0 after read", unreadAfter === 0, `got ${unreadAfter}`);
+// mark_conversation_read (0008_chat_read_clock.sql) stamps the SERVER clock
+// so a lagging device clock can't leave the badge stuck.
+const { error: readErr } = await sellerClient.rpc("mark_conversation_read", {
+  p_conversation_id: conv.id,
+});
+if (readErr && /does not exist|could not find the function/i.test(readErr.message)) {
+  console.log("  SKIP  unread resets to 0 after read (run 0008_chat_read_clock.sql first)");
+} else if (readErr) {
+  check("mark thread read", false, readErr.message);
+} else {
+  const { data: unreadAfter } = await sellerClient.rpc("my_unread_count");
+  check("unread resets to 0 after read", unreadAfter === 0, `got ${unreadAfter}`);
+}
 
 // --- 11. Seller replies --------------------------------------------------
 const { error: e10 } = await sellerClient.from("messages").insert({

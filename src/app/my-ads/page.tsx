@@ -13,10 +13,29 @@ export default function MyAdsPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [fetching, setFetching] = useState(true);
+  const [admin, setAdmin] = useState<{ pending: number } | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  // Admins get a shortcut to the review queue (with the waiting count).
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      const { data: isStaff } = await supabase.rpc("is_admin");
+      if (cancelled || !isStaff) return;
+      const { count } = await supabase
+        .from("listings")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending");
+      if (!cancelled) setAdmin({ pending: count ?? 0 });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -74,12 +93,23 @@ export default function MyAdsPage() {
     <div className="mx-auto w-full max-w-3xl px-4 py-10">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">My ads</h1>
-        <Link
-          href="/post"
-          className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
-          + New ad
-        </Link>
+        <div className="flex items-center gap-2">
+          {admin && (
+            <Link
+              href="/admin"
+              className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:border-emerald-600"
+            >
+              🛠 Moderation
+              {admin.pending > 0 ? ` (${admin.pending})` : ""}
+            </Link>
+          )}
+          <Link
+            href="/post"
+            className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            + New ad
+          </Link>
+        </div>
       </div>
 
       {status && (
@@ -103,6 +133,23 @@ export default function MyAdsPage() {
       <ul className="mt-6 flex flex-col gap-3">
         {listings.map((listing) => {
           const imageUrl = listingCoverImage(listing);
+          const badge =
+            listing.status === "pending"
+              ? {
+                  label: "In review",
+                  cls: "border border-amber-200 bg-amber-50 text-amber-700",
+                }
+              : listing.status === "removed"
+                ? {
+                    label: "Removed",
+                    cls: "border border-red-200 bg-red-50 text-red-700",
+                  }
+                : listing.status === "sold"
+                  ? { label: "Sold", cls: "bg-zinc-200 text-zinc-700" }
+                  : {
+                      label: "Active",
+                      cls: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+                    };
           return (
             <li
               key={listing.id}
@@ -133,13 +180,9 @@ export default function MyAdsPage() {
                     {listing.title}
                   </Link>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                      listing.status === "sold"
-                        ? "bg-zinc-200 text-zinc-700"
-                        : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    }`}
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}
                   >
-                    {listing.status === "sold" ? "Sold" : "Active"}
+                    {badge.label}
                   </span>
                 </div>
                 <p className="mt-0.5 text-sm font-semibold text-emerald-700">
@@ -155,12 +198,14 @@ export default function MyAdsPage() {
                 >
                   Edit
                 </Link>
-                <button
-                  onClick={() => markSold(listing)}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-emerald-600"
-                >
-                  {listing.status === "sold" ? "Relist" : "Mark sold"}
-                </button>
+                {(listing.status === "active" || listing.status === "sold") && (
+                  <button
+                    onClick={() => markSold(listing)}
+                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-emerald-600"
+                  >
+                    {listing.status === "sold" ? "Relist" : "Mark sold"}
+                  </button>
+                )}
                 <button
                   onClick={() => removeAd(listing)}
                   className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"

@@ -39,9 +39,11 @@ const userB = createClient(url, key, {
   global: { headers: { Authorization: `Bearer ${b.session.access_token}` } },
 });
 
-// Synthetic fingerprints (shape matches the browser: "WxH:bits")
-const HASH_ONE = `1024x768:${"01".repeat(32)}`;
-const HASH_TWO = `800x600:${"10".repeat(32)}`;
+// Synthetic fingerprints (shape matches the browser: "WxH:bits").
+// Unique per run so re-runs don't collide with rows from earlier runs.
+const tail = stamp.toString(16).padStart(12, "0");
+const HASH_ONE = `1024x768:${"01".repeat(26)}${tail}`;
+const HASH_TWO = `800x600:${"10".repeat(26)}${tail}`;
 
 // 1. Fresh hash → nobody owns it → upload allowed
 const { data: freshOwner, error: e1 } = await userA.rpc("photo_owner", {
