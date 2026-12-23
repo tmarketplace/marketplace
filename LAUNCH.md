@@ -68,6 +68,8 @@ review queue until you approve it. Buyers never see unapproved ads.
 Notes:
 
 - Existing ads stay live — only posts made from now on go through review
+- **Your own ads (as admin) go live instantly** — the queue only shows
+  other people's ads. Test the queue from a second account
 - A rejected ad goes back to the queue automatically when its owner edits it
 - Re-running the seed script later puts seed ads in review too — approve
   them in /admin (or add `tonlists.seed@mailinator.com` to `admin_users`)
