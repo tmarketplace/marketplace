@@ -5,6 +5,58 @@
 
 ---
 
+## 0. 📍 Where we are — RESUME HERE
+
+**Status: Phases A, B, D, E are built, tested and LIVE. One phase left: C (emails).**
+
+### ✅ Working in production right now
+- **Phase A:** password reset pages, full ad editing, branded share image
+- **Phase B:** moderation — every new/edited ad waits in `/admin` queue until
+  Tony approves. SQL `0007` + `0008` **run**; Tony's account (`tony@gmail.com`)
+  **is admin**; approve/reject tested live and working
+- **Phase D:** branded 404 page live; GoatCounter script built but **inactive**
+  (no site code set yet)
+- **Phase E:** admin ad manager live — `/admin` has 3 tabs (Queue / All ads /
+  Reports) + stats, search, owner emails, hide/restore/delete. SQL `0009`
+  **run** via `RUN-THIS-IN-SUPABASE-2.sql`
+- **Tests:** 50/50 passing (`test-chat`, `test-moderation`, `test-dupes`,
+  `test-report`); 2 SKIP until keys arrive (`test-notify`, `test-admin-ads`)
+- **Git:** everything committed and pushed to GitHub `master`
+  (latest `754a55a`); last production deploy verified (admin 200, 404 branded,
+  notify endpoint answering)
+
+### ⏸ Blocked on ONE thing: Tony's real email address
+His Tonlists account uses `tony@gmail.com` which is **not a real inbox** — so
+password resets, Brevo sender verification and GoatCounter signup can't be
+completed yet. He said he'll replace it soon.
+
+### ▶ When he has the real email — do this in order
+1. Sign up on Tonlists with the real email → run the admin snippet with it
+   (section 5) → old account abandoned
+2. Supabase → Authentication → URL Configuration → Site URL
+   `https://tonlists.netlify.app` + Redirect URL `https://tonlists.netlify.app/**`
+   (fixes "Forgot password" emails)
+3. **brevo.com** free signup → Senders → verify that email → SMTP & API →
+   generate API key
+4. **goatcounter.com** signup → add site code `tonlists`
+5. Fill the 4 values in `.env.local`: `SUPABASE_SERVICE_ROLE_KEY` (Supabase →
+   Settings → API), `BREVO_API_KEY`, `BREVO_FROM_EMAIL`,
+   `NEXT_PUBLIC_GOATCOUNTER_CODE=tonlists` (details in sections 7 & 8)
+6. Put the same 4 in Netlify → Environment variables → Trigger deploy
+7. Test: `npm run dev` + `node scripts/test-notify.mjs` (real emails land in
+   mailinator inboxes) and `node scripts/test-admin-ads.mjs`
+8. `netlify.cmd deploy --prod` → verify live: post ad → approve → owner
+   receives "Your ad is live" email; chat message → recipient gets email
+
+### 🛠 How to resume after a restart
+- Open this folder (`Desktop → My Website → marketplace`) and say:
+  **"read LAUNCH.md section 0 and continue"**
+- Deploy command: `netlify.cmd deploy --prod` (stop anything on port 3000 first)
+- Never delete `.env.local`, `.netlify/`, or the `RUN-THIS-IN-SUPABASE*.sql`
+  files on the Desktop
+
+---
+
 ## 1. Google Search Console (get found on Google)
 
 Do this from **Tony's Google account** — it needs you, no code involved:
