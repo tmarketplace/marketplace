@@ -15,6 +15,11 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// GoatCounter (privacy-friendly: no cookies → no consent banner needed).
+// Set NEXT_PUBLIC_GOATCOUNTER_CODE to your GoatCounter site code, e.g. "tonlists"
+// for https://tonlists.goatcounter.com — script stays hidden until it's set.
+const goatCounterCode = process.env.NEXT_PUBLIC_GOATCOUNTER_CODE;
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://tonlists.netlify.app"),
   title: {
@@ -45,6 +50,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             this id already exists — keeps the free-plan "Powered by
             Netlify" floating badge from rendering. */}
         <div id="nl-hud-frame" hidden />
+        {goatCounterCode ? (
+          <script
+            async
+            data-goatcounter={`https://${goatCounterCode}.goatcounter.com/count`}
+            src="//gc.zgo.at/count.js"
+          />
+        ) : null}
         <AuthProvider>
           <Header />
           <main className="flex-1 flex flex-col">{children}</main>

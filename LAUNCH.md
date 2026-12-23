@@ -126,3 +126,20 @@ Notes:
 - Outgrown Brevo? Swap the provider inside `src/lib/email.ts` only
 - Keys must stay server-side: plain `BREVO_*`/`SUPABASE_SERVICE_ROLE_KEY`
   names (no `NEXT_PUBLIC_` prefix), `.env*` is gitignored
+
+## 8. Analytics (see who visits — free, no cookies)
+
+**GoatCounter** — free, no cookies, so there's no consent banner to build.
+
+1. https://goatcounter.com → sign up (free for non-commercial sites)
+2. Add a site with code `tonlists` → you get `tonlists.goatcounter.com`
+3. Fill it in `.env.local`: `NEXT_PUBLIC_GOATCOUNTER_CODE=tonlists`
+4. Add the same variable in Netlify → Environment variables →
+   **Deploy → Trigger deploy → Deploy site**
+5. Views show up at goatcounter.com within ~10 seconds of a visit
+
+Notes:
+
+- Until the variable is set, the site simply loads no tracking script
+- Adblockers hide some visits from any analytics tool
+- The branded 404 page lives in `src/app/not-found.tsx`
