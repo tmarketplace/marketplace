@@ -31,7 +31,7 @@ const REPORT_BADGE: Record<string, string> = {
 };
 
 export default function AdminPage() {
-  const { user, loading } = useAuth();
+  const { user, session, loading } = useAuth();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("checking");
   const [pending, setPending] = useState<Listing[]>([]);
@@ -95,6 +95,20 @@ export default function AdminPage() {
     if (error) {
       setNotice(`Error: ${error.message}`);
       return;
+    }
+    // Email the ad's owner (fire-and-forget; /api/notify checks admin rights).
+    if (session?.access_token) {
+      fetch("/api/notify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          event: next === "active" ? "listing_approved" : "listing_rejected",
+          listing_id: id,
+        }),
+      }).catch(() => {});
     }
     setPending((prev) => prev.filter((l) => l.id !== id));
     setNotice(

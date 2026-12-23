@@ -56,11 +56,11 @@ find everything. Post your ad in under a minute: tonlists.netlify.app"*
 Every **new**, **edited**, **relisted** or **resubmitted** ad waits in a
 review queue until you approve it. Buyers never see unapproved ads.
 
-1. Run `supabase/migrations/0007_moderation.sql` **and then**
-   `0008_chat_read_clock.sql` in the Supabase SQL Editor
-   (Dashboard → SQL Editor → New query → paste the file → Run, twice)
-2. Still in the SQL Editor, run the snippet at the **bottom of 0007**
-   with your login email — that makes you the admin
+1. Run `supabase/SETUP-ALL-IN-ONE.sql` in the Supabase SQL Editor — it's
+   the one-file version of `0007_moderation.sql` + `0008_chat_read_clock.sql`
+   + the admin snippet (Dashboard → SQL Editor → New query → paste → edit
+   your login email at the bottom → Run)
+2. You're the admin once that query shows your email in the results table
 3. Open **https://tonlists.netlify.app/admin** — approve/reject from the
    queue; reported ads appear under "Reports" with a one-click "Hide ad"
 4. Your "My ads" page shows a 🛠 Moderation link with the waiting count
@@ -79,7 +79,50 @@ Notes:
   `TonlistsSeed2026!` — log in → "My ads" → delete them as real ads replace them
 - **Reports + pending ads** are reviewed at `/admin` (after 0007 is run)
 - **Automated tests:** `node scripts/test-chat.mjs`, `node scripts/test-report.mjs`,
-  `node scripts/test-dupes.mjs`, `node scripts/test-moderation.mjs`
+  `node scripts/test-dupes.mjs`, `node scripts/test-moderation.mjs`,
+  `node scripts/test-notify.mjs` (needs email setup below + `npm run dev`)
 - **Deploy:** `netlify.cmd deploy --prod` (stop `npm run dev` first)
 - **Email confirmation** in Supabase Auth is OFF for fast signup — turn it on
   in the dashboard once you have real users fighting spam
+
+## 7. Email notifications (chat + ad decisions)
+
+Tonlists emails people when someone messages them about an ad, and when you
+approve or reject an ad. Built into `/api/notify`, sent through **Brevo**
+(free plan: 300 emails/day, no credit card).
+
+One-time setup:
+
+1. **Brevo account** — https://brevo.com → free signup → confirm your email
+2. **Verify the sender** — Brevo → Senders → Add sender → enter the address
+   mail should come FROM (your own Gmail/outlook is fine) → click the
+   confirmation link Brevo emails you
+3. **API key** — Brevo → SMTP & API → API keys → Generate → copy it
+4. **Service role key** — Supabase dashboard → Settings → API →
+   `service_role` (secret) → copy it
+5. Fill these three in `.env.local` (bottom of the file — never commit it):
+
+   ```ini
+   SUPABASE_SERVICE_ROLE_KEY=eyJ...
+   BREVO_API_KEY=xkeys-...
+   BREVO_FROM_EMAIL=you@gmail.com
+   ```
+
+6. Add the **same three** in Netlify → Site configuration → Environment
+   variables → Add a variable (once each), then
+   **Deploy → Trigger deploy → Deploy site** (env changes need a redeploy)
+7. Test locally: run `npm run dev`, then `node scripts/test-notify.mjs`
+   — it emails throwaway mailinator inboxes and checks all the guards
+
+Notes:
+
+- Message emails go to the **other** person in the chat; decision emails go
+  to the ad's **owner**
+- Spam guards: already-read threads are skipped, one email per 10 minutes
+  per conversation, replayed requests are ignored, messages older than
+  5 minutes never mail
+- Approved/rejected emails are admin-only — a normal user calling
+  `/api/notify` gets a 403
+- Outgrown Brevo? Swap the provider inside `src/lib/email.ts` only
+- Keys must stay server-side: plain `BREVO_*`/`SUPABASE_SERVICE_ROLE_KEY`
+  names (no `NEXT_PUBLIC_` prefix), `.env*` is gitignored

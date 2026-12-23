@@ -49,7 +49,7 @@ export default function ThreadPage() {
 function ThreadContent() {
   const params = useParams<{ id: string }>();
   const conversationId = params.id;
-  const { user, loading } = useAuth();
+  const { user, session, loading } = useAuth();
   const router = useRouter();
 
   const [conv, setConv] = useState<Conversation | null>(null);
@@ -207,6 +207,18 @@ function ThreadContent() {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       setText(body);
     } else if (data) {
+      // Tell the other person by email (fire-and-forget — never blocks the
+      // chat; /api/notify re-verifies ownership server-side).
+      if (session?.access_token) {
+        fetch("/api/notify", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ event: "message", message_id: data.id }),
+        }).catch(() => {});
+      }
       // Replace optimistic copy with the real row (realtime may beat us to it)
       setMessages((prev) => {
         const withoutTemp = prev.filter((m) => m.id !== tempId);
