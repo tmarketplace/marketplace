@@ -7,8 +7,34 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-**Status: Phases A, B, D, E AND Phase 1 (Admin Foundation) are LIVE.
-Only one phase left: C (emails) — blocked on Tony's real email.**
+**Status: Phases A, B, D, E, Phase 1 (Admin Foundation) AND Phase 2
+(Marketplace Administration) are LIVE. Only one phase left: C (emails) —
+blocked on Tony's real email.**
+
+### ✅ Phase 2 — Marketplace Administration (LIVE 24 Dec 2026)
+- **Database `0011_user_admin.sql`** ran in Supabase (via
+  `RUN-THIS-IN-SUPABASE-4.sql`): `user_moderation` table (hidden, no RLS
+  policies), `profiles.verified` badge, suspension lockout triggers
+  (suspended accounts cannot post/edit ads, message, chat or file reports),
+  self-verification blocked by trigger, granular ad permissions enforced in
+  the database (`ads.approve` / `ads.reject` / `ads.delete` — a moderator
+  truly cannot delete ads now), `admin_ads()` tightened from `is_admin()` to
+  `ads.view`
+- **New `/admin/users` page** (nav item + dashboard card): search every
+  account by email/name/ID, Suspend / Ban / Restore, grant/remove the ✓
+  Verified badge, expand a row to see that account's ads + reports. Owner
+  account and your own account are protected (also enforced in the DB)
+- **Public:** listing pages show "Sold by … ✓ Verified"
+- **RPCs:** `admin_list_users`, `admin_set_user_status`,
+  `admin_verify_user`, `admin_user_reports` — all permission-checked and
+  audit-logged (`user.suspend` / `user.ban` / `user.restore` /
+  `user.verify` / `user.unverify`)
+- **Verified & deployed:** SQL grammar-parsed pre-run, post-run API probes
+  all green (8/8), typecheck + `next build` clean, lint clean, baseline
+  tests 50/50 passing against the new schema, live on Netlify 24 Dec 2026
+  (deploy `6b2db0351d043204b4531ba7`)
+- **Test:** `node scripts/test-user-admin.mjs` — SKIPs until
+  `SUPABASE_SERVICE_ROLE_KEY` is in `.env.local` (same gate as test-rbac)
 
 ### ✅ Phase 1 — Admin Foundation (LIVE 23 Dec 2026)
 - **Database `0010_admin_foundation.sql`** ran in Supabase: staff roles
@@ -39,10 +65,10 @@ Only one phase left: C (emails) — blocked on Tony's real email.**
   search, owner emails, hide/restore/delete), `/admin/moderation` (queue) and
   `/admin/reports`. SQL `0009` **run** via `RUN-THIS-IN-SUPABASE-2.sql`
 - **Tests:** 50/50 passing (`test-chat`, `test-moderation`, `test-dupes`,
-  `test-report`); 2 SKIP until keys arrive (`test-notify`, `test-admin-ads`)
+  `test-report`); 4 SKIP until keys arrive (`test-notify`, `test-admin-ads`,
+  `test-rbac`, `test-user-admin`)
 - **Git:** everything committed and pushed to GitHub `master`
-  (latest `754a55a`); last production deploy verified (admin 200, 404 branded,
-  notify endpoint answering)
+  (latest includes Phases 1 + 2); last production deploy verified 24 Dec 2026
 
 ### ⏸ Blocked on ONE thing: Tony's real email address
 His Tonlists account uses `tony@gmail.com` which is **not a real inbox** — so
