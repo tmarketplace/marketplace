@@ -100,7 +100,9 @@ export default function ReportsPage() {
   }
 
   const canResolve = can(me, "reports.resolve");
-  const canHide = can(me, "ads.approve");
+  // Hiding an ad maps to status → removed, which the database gates
+  // behind ads.reject (see 0011_user_admin.sql).
+  const canHide = can(me, "ads.reject");
 
   return (
     <div>

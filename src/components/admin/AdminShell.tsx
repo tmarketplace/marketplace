@@ -39,6 +39,7 @@ export function useAdmin(): AdminContextValue {
 const NAV: { href: string; label: string; permission: string | null }[] = [
   { href: "/admin", label: "Dashboard", permission: null },
   { href: "/admin/moderation", label: "Moderation queue", permission: "ads.approve" },
+  { href: "/admin/users", label: "Users", permission: "users.view" },
   { href: "/admin/ads", label: "All ads", permission: "ads.view" },
   { href: "/admin/reports", label: "Reports", permission: "reports.view" },
   { href: "/admin/staff", label: "Staff & roles", permission: "staff.manage" },

@@ -181,7 +181,7 @@ export default function AdminAdsPage() {
                   Reject
                 </DangerButton>
               )}
-              {canApprove && ad.status !== "pending" && ad.status !== "removed" && (
+              {canReject && ad.status !== "pending" && ad.status !== "removed" && (
                 <DangerButton
                   busy={busyId === ad.id}
                   onClick={() =>

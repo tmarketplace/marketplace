@@ -57,6 +57,40 @@ export type AdminMe = {
   permissions: string[];
 };
 
+/** A row from admin_list_users() — accounts with their moderation state. */
+export type AdminUserRow = {
+  id: string;
+  email: string | null;
+  created_at: string;
+  last_sign_in_at: string | null;
+  full_name: string | null;
+  verified: boolean;
+  status: "active" | "suspended" | "banned";
+  status_reason: string | null;
+  staff_role: string | null;
+  ads: number;
+  reports_filed: number;
+};
+
+/** A row from admin_user_reports() — reports involving one account. */
+export type UserReportRow = {
+  id: string;
+  reason: string;
+  details: string | null;
+  status: string;
+  created_at: string;
+  listing_id: string | null;
+  listing_title: string | null;
+  filed_by_user: boolean;
+  reported_the_user: boolean;
+};
+
+export const USER_STATUS_BADGE: Record<string, string> = {
+  active: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+  suspended: "border border-amber-200 bg-amber-50 text-amber-700",
+  banned: "border border-red-200 bg-red-50 text-red-700",
+};
+
 export type StaffRole =
   | "owner"
   | "administrator"

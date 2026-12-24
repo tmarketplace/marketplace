@@ -35,6 +35,12 @@ const LINKS: {
     permission: "ads.approve",
   },
   {
+    href: "/admin/users",
+    label: "Users",
+    description: "Search accounts, suspend, ban or verify",
+    permission: "users.view",
+  },
+  {
     href: "/admin/ads",
     label: "All ads",
     description: "Search, hide, restore or delete any ad",

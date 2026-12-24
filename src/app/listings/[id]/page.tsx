@@ -74,6 +74,14 @@ async function ListingContent({
 
   if (error || !listing) notFound();
 
+  // Seller identity for the "Sold by" line — profiles are publicly
+  // readable, and `verified` is set only by staff (0011_user_admin.sql).
+  const { data: seller } = await supabase
+    .from("profiles")
+    .select("full_name, verified")
+    .eq("id", listing.user_id)
+    .maybeSingle();
+
   const images = listingImages(listing);
   const conditionBadge =
     listing.condition === "new" ? "New" : listing.condition === "used" ? "Used" : null;
@@ -132,6 +140,15 @@ async function ListingContent({
           <p className="mt-2 text-sm text-zinc-500">
             {listing.location ? `${listing.location} · ` : ""}
             Listed {timeAgo(listing.created_at)}
+          </p>
+
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+            Sold by {seller?.full_name || "a Tonlists member"}
+            {seller?.verified && (
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                ✓ Verified
+              </span>
+            )}
           </p>
 
           <ChatButton listing={listing} />
