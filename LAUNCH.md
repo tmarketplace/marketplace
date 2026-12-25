@@ -7,9 +7,38 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-**Status: Phases A, B, D, E, Phase 1 (Admin Foundation) AND Phase 2
-(Marketplace Administration) are LIVE. Only one phase left: C (emails) —
-blocked on Tony's real email.**
+**Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
+(Marketplace Administration) AND Phase 3 (Categories & Locations) are
+LIVE. Only one phase left: C (emails) — blocked on Tony's real email.**
+
+### ✅ Phase 3 — Categories & Locations (LIVE 24 Dec 2026)
+- **Database `0012_catalog.sql`** ran in Supabase (via
+  `RUN-THIS-IN-SUPABASE-5.sql`): `categories` (8 seeded, `kind` drives the
+  property form, `no_condition` hides New/Used), `countries` (Nigeria/NGN)
+  and `regions` (37 states) — all with public read of **active rows only**
+  (RLS) and no public writes. Admin RPCs (`admin_save_category`,
+  `admin_delete_category`, `admin_save_country`, `admin_delete_country`,
+  `admin_save_region`, `admin_delete_region`) require `settings.manage`,
+  are audit-logged, **cascade renames into existing ads**, and refuse to
+  delete anything still in use ("deactivate instead")
+- **New `/admin/catalog` page** ("Categories & locations" in the sidebar,
+  owner + administrator only): add/rename/reorder/deactivate/delete
+  categories, countries (with currency) and states — the property form
+  follows a category's *kind*, so renaming "Real Estate" keeps its form
+- **Public site now reads the DB**: home chips, browse filter chips +
+  state dropdown, post/edit form dropdowns — all fall back to the original
+  hardcoded lists if the tables are ever missing, so behaviour is identical
+  (verified live: same 8 chips, same 37 states, 19 ads listed)
+- **Verified & deployed:** SQL grammar-parsed pre-run, post-run API probes
+  all green (9/9: seeds, RLS deny, RPC guards, Phase 1/2 surfaces intact),
+  typecheck + `next build` clean, new code lint-clean (the 2 known
+  pre-existing my-ads errors untouched), baseline tests 50/50 against the
+  new schema, live on Netlify 24 Dec 2026 (deploy `6b2dc0e5366a4d61d33a37e8`)
+- **Test:** `node scripts/test-catalog.mjs` — SKIPs until
+  `SUPABASE_SERVICE_ROLE_KEY` is in `.env.local` (same gate as the others)
+- **Deferred from the plan (no public behaviour uses them yet):**
+  subcategories, per-category fees/expiry (wait for Phase 5), cities
+  table (city stays a free-text field as today)
 
 ### ✅ Phase 2 — Marketplace Administration (LIVE 24 Dec 2026)
 - **Database `0011_user_admin.sql`** ran in Supabase (via
@@ -65,10 +94,11 @@ blocked on Tony's real email.**
   search, owner emails, hide/restore/delete), `/admin/moderation` (queue) and
   `/admin/reports`. SQL `0009` **run** via `RUN-THIS-IN-SUPABASE-2.sql`
 - **Tests:** 50/50 passing (`test-chat`, `test-moderation`, `test-dupes`,
-  `test-report`); 4 SKIP until keys arrive (`test-notify`, `test-admin-ads`,
-  `test-rbac`, `test-user-admin`)
+  `test-report`); 5 SKIP until keys arrive (`test-notify`, `test-admin-ads`,
+  `test-rbac`, `test-user-admin`, `test-catalog`)
 - **Git:** everything committed and pushed to GitHub `master`
-  (latest includes Phases 1 + 2); last production deploy verified 24 Dec 2026
+  (latest includes Phases 1 + 2 + 3); last production deploy verified
+  24 Dec 2026 (home/browse chips + state dropdown now DB-driven)
 
 ### ⏸ Blocked on ONE thing: Tony's real email address
 His Tonlists account uses `tony@gmail.com` which is **not a real inbox** — so
