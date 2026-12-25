@@ -1,10 +1,10 @@
 # Stage 7 — Website Redesign (Design Doc)
 
-> **Status (25 Dec 2026):** ✅ Code complete — typecheck, `next build` and local
-> HTTP checks pass. ⏳ **Not yet deployed:** `netlify.cmd deploy --prod` failed
-> with a network `fetch failed` error (extensions lookup / blobs upload). Retry
-> the deploy once connectivity to Netlify is back. Nothing from this stage is
-> live yet — the site still serves the Phase 3 build.
+> **Status (25 Dec 2026):** ✅ **LIVE.** Code complete and deployed — typecheck,
+> `next build` and local HTTP checks passed, then `netlify.cmd deploy --prod`
+> succeeded and every redesigned page was verified on
+> https://tonlists.netlify.app (home, browse incl. sidebar + filters, listing
+> detail incl. seller card + sticky mobile bar, post wizard, auth, admin, 404).
 
 ## Current state
 - Plain white/zinc UI, Geist font, emerald accent (`Header`, `Footer`, `globals.css`).
@@ -78,5 +78,5 @@ Low — presentational only. Existing 50/50 tests unaffected; 2 pre-existing my-
 - [x] **E. Admin** — token pass only (emerald classes → `brand*` tokens, shared `.card`), behaviour untouched.
 - [x] Auth pages + 404 given the same card/field/button tokens.
 - [x] Typecheck + `next build` clean; no new lint errors (pre-existing my-ads / UnreadBadge errors only); local `next start` checks returned 200 on `/`, `/listings` (incl. filters), `/listings/[id]`, `/post`, `/my-ads`, `/chat`, `/login`.
-- [ ] **Deploy** — blocked by Netlify CLI network failure (`fetch failed` fetching site extensions / uploading blobs). Retry `netlify.cmd deploy --prod` when the network is stable.
-- [ ] Verify live on https://tonlists.netlify.app after deploy.
+- [x] **Deploy** — `netlify.cmd deploy --prod` succeeded (needed a temporary fetch-retry preload, `retry-fetch.cjs`, to ride out intermittent TLS resets to `api.netlifysdk.com` / `api.netlify.com`; the deploy itself is unchanged and does not depend on it).
+- [x] Verified live on https://tonlists.netlify.app after deploy (home, browse with sidebar + active filters, listing detail with seller card + sticky mobile chat bar, post wizard, login/signup, admin, 404).
