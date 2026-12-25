@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
+import { PROPERTY_TYPES, BEDROOM_OPTIONS } from "@/lib/constants";
 import {
-  CATEGORIES,
-  NIGERIAN_STATES,
-  NO_CONDITION_CATEGORIES,
-  PROPERTY_TYPES,
-  BEDROOM_OPTIONS,
-} from "@/lib/constants";
+  FALLBACK_CATEGORIES,
+  FALLBACK_STATES,
+  categoryNeedsCondition,
+  isPropertyCategory,
+  type CatalogCategory,
+} from "@/lib/catalog";
 import { imageHash, watermarkImage } from "@/lib/images";
 import { listingImageUrl, type Listing } from "@/lib/listings";
 
@@ -26,12 +27,15 @@ type PhotoItem = {
 };
 
 /** "City, State" → the two form fields (state must match our dropdown). */
-function parseLocation(loc: string | null): { city: string; state: string } {
+function parseLocation(
+  loc: string | null,
+  states: string[],
+): { city: string; state: string } {
   if (!loc) return { city: "", state: "" };
   const i = loc.lastIndexOf(", ");
   if (i === -1) return { city: loc, state: "" };
   const state = loc.slice(i + 2);
-  const matched = NIGERIAN_STATES.find((s) => s === state);
+  const matched = states.find((s) => s === state);
   return { city: loc.slice(0, i), state: matched ?? "" };
 }
 
@@ -62,7 +66,7 @@ function EditAdContent() {
 
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
-  const [category, setCategory] = useState<string>(CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(FALLBACK_CATEGORIES[0].name);
   const [state, setState] = useState("");
   const [city, setCity] = useState("");
   const [condition, setCondition] = useState<"" | "new" | "used">("");
@@ -70,6 +74,13 @@ function EditAdContent() {
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
   const [description, setDescription] = useState("");
+
+  // Catalog (categories + states) from the database, with the original
+  // hardcoded lists as fallback until migration 0012 has run.
+  const [categories, setCategories] = useState<CatalogCategory[]>(
+    FALLBACK_CATEGORIES,
+  );
+  const [states, setStates] = useState<string[]>(FALLBACK_STATES);
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -79,11 +90,10 @@ function EditAdContent() {
   );
 
   const loadedFor = useRef<string | null>(null);
+  const statesRef = useRef<string[]>(FALLBACK_STATES);
 
-  const needsCondition = !(NO_CONDITION_CATEGORIES as readonly string[]).includes(
-    category,
-  );
-  const isRealEstate = category === "Real Estate";
+  const needsCondition = categoryNeedsCondition(categories, category);
+  const isRealEstate = isPropertyCategory(categories, category);
   const needsBedrooms =
     isRealEstate && propertyType !== "" && propertyType !== "Land";
 
@@ -91,6 +101,32 @@ function EditAdContent() {
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  // Load categories + states from the database (RLS only exposes active
+  // rows; errors fall back to the hardcoded lists so the form always works).
+  // The ad's own category is never overwritten here — if it is no longer
+  // offered, the select below shows it as an extra option instead.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [cats, regs] = await Promise.all([
+        supabase.from("categories").select("*").order("sort_order").order("name"),
+        supabase.from("regions").select("*").order("sort_order").order("name"),
+      ]);
+      if (cancelled) return;
+      if (!cats.error && cats.data && cats.data.length > 0) {
+        setCategories(cats.data.filter((c) => c.active));
+      }
+      if (!regs.error && regs.data && regs.data.length > 0) {
+        const list = regs.data.filter((r) => r.active).map((r) => r.name);
+        setStates(list);
+        statesRef.current = list;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!needsCondition) setCondition("");
@@ -127,7 +163,7 @@ function EditAdContent() {
         setPrice(String(data.price));
         setCategory(data.category);
         setDescription(data.description ?? "");
-        const { city: c, state: s } = parseLocation(data.location);
+        const { city: c, state: s } = parseLocation(data.location, statesRef.current);
         setCity(c);
         setState(s);
         setCondition(
@@ -473,9 +509,14 @@ function EditAdContent() {
               onChange={(e) => setCategory(e.target.value)}
               className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
             >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {/* The ad's own category stays selectable even if it was
+                  deactivated or removed from the public list. */}
+              {!categories.some((c) => c.name === category) && (
+                <option value={category}>{category}</option>
+              )}
+              {categories.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -560,7 +601,7 @@ function EditAdContent() {
               className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
             >
               <option value="">Choose state…</option>
-              {NIGERIAN_STATES.map((s) => (
+              {states.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>

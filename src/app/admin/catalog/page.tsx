@@ -1,0 +1,638 @@
+"use client";
+
+// Categories & locations: manage the database lists that drive every
+// dropdown, chip and filter on the public site (0012_catalog.sql).
+// Writes go through admin_* RPCs (settings.manage) and are audit-logged;
+// renames cascade to existing ads inside those RPCs.
+import { useCallback, useEffect, useState } from "react";
+import { useAdmin } from "@/components/admin/AdminShell";
+import {
+  DangerButton,
+  GhostButton,
+  NoPermissionCard,
+  NoticeBar,
+  PageHeader,
+  SetupCard,
+} from "@/components/admin/bits";
+import { can, isMissingFn } from "@/lib/admin";
+import { supabase } from "@/lib/supabase";
+
+type CategoryRow = {
+  id: string;
+  name: string;
+  kind: "general" | "property";
+  no_condition: boolean;
+  sort_order: number;
+  active: boolean;
+};
+
+type CountryRow = {
+  id: string;
+  name: string;
+  currency: string;
+  sort_order: number;
+  active: boolean;
+};
+
+type RegionRow = {
+  id: string;
+  country_id: string;
+  name: string;
+  sort_order: number;
+  active: boolean;
+};
+
+const inputCls =
+  "rounded-lg border border-zinc-300 px-2 py-1.5 text-sm outline-none focus:border-emerald-600 bg-white";
+const labelCls = "flex flex-col gap-1 text-[11px] font-medium text-zinc-500";
+const cardCls = "rounded-xl border border-zinc-200 bg-white p-4 shadow-sm";
+const thCls = "px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-400";
+
+export default function AdminCatalogPage() {
+  const { me } = useAdmin();
+
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
+  const [countries, setCountries] = useState<CountryRow[]>([]);
+  const [regions, setRegions] = useState<RegionRow[]>([]);
+
+  const [setup, setSetup] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // "Add" forms
+  const [newCat, setNewCat] = useState({
+    name: "",
+    kind: "general" as "general" | "property",
+    no_condition: false,
+  });
+  const [newCountry, setNewCountry] = useState({ name: "", currency: "NGN" });
+  const [newRegion, setNewRegion] = useState({ name: "", country_id: "" });
+
+  const load = useCallback(async () => {
+    const [cats, cos, regs] = await Promise.all([
+      supabase.from("categories").select("*").order("sort_order").order("name"),
+      supabase.from("countries").select("*").order("sort_order").order("name"),
+      supabase.from("regions").select("*").order("sort_order").order("name"),
+    ]);
+    const firstErr = cats.error ?? cos.error ?? regs.error;
+    if (isMissingFn(firstErr)) {
+      setSetup(true);
+      return;
+    }
+    if (firstErr) {
+      setError(firstErr.message);
+      return;
+    }
+    setCategories((cats.data ?? []) as CategoryRow[]);
+    setCountries((cos.data ?? []) as CountryRow[]);
+    const regionList = (regs.data ?? []) as RegionRow[];
+    setRegions(regionList);
+    setNewRegion((r) =>
+      r.country_id ? r : { ...r, country_id: regionList[0]?.country_id ?? "" },
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!can(me, "settings.manage")) return;
+    (async () => {
+      await load();
+    })();
+  }, [me, load]);
+
+  /** Shared RPC wrapper: run an admin_* write, then reload the lists. */
+  async function call(
+    rpc: string,
+    args: Record<string, unknown>,
+    okMsg: string,
+  ): Promise<boolean> {
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    const { error: err } = await supabase.rpc(rpc, args);
+    setBusy(false);
+    if (err) {
+      setError(err.message);
+      return false;
+    }
+    setNotice(okMsg);
+    await load();
+    return true;
+  }
+
+  function updCat(id: string, patch: Partial<CategoryRow>) {
+    setCategories((rows) =>
+      rows.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    );
+  }
+  function updCountry(id: string, patch: Partial<CountryRow>) {
+    setCountries((rows) =>
+      rows.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    );
+  }
+  function updRegion(id: string, patch: Partial<RegionRow>) {
+    setRegions((rows) =>
+      rows.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    );
+  }
+
+  if (!can(me, "settings.manage")) {
+    return (
+      <div>
+        <PageHeader title="Categories & locations" />
+        <NoPermissionCard what="category & location settings" />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader title="Categories & locations">
+        <button
+          onClick={load}
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+        >
+          ↻ Refresh
+        </button>
+      </PageHeader>
+      <p className="mt-1 text-sm text-zinc-500">
+        These lists power every dropdown, chip and filter on the public site.
+        Renaming an item updates existing ads automatically; deactivating hides
+        it from the public while staff still see it here.
+      </p>
+
+      <NoticeBar text={notice} />
+      {error && (
+        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      {setup && <SetupCard file="RUN-THIS-IN-SUPABASE-5.sql" />}
+
+      {/* ===================== CATEGORIES ===================== */}
+      <section className={`${cardCls} mt-6`}>
+        <h2 className="text-sm font-semibold">Categories</h2>
+
+        {/* Add category */}
+        <div className="mt-3 flex flex-wrap items-end gap-3 border-b border-zinc-100 pb-3">
+          <label className={labelCls}>
+            Name
+            <input
+              value={newCat.name}
+              onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
+              placeholder="e.g. Sports & Hobbies"
+              className={`${inputCls} w-52`}
+            />
+          </label>
+          <label className={labelCls}>
+            Form type
+            <select
+              value={newCat.kind}
+              onChange={(e) =>
+                setNewCat({ ...newCat, kind: e.target.value as "general" | "property" })
+              }
+              className={`${inputCls} w-40`}
+            >
+              <option value="general">Normal ad</option>
+              <option value="property">Property form</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-sm text-zinc-600">
+            <input
+              type="checkbox"
+              checked={newCat.no_condition}
+              onChange={(e) =>
+                setNewCat({ ...newCat, no_condition: e.target.checked })
+              }
+            />
+            Hide New/Used
+          </label>
+          <GhostButton
+            busy={busy}
+            onClick={() =>
+              call(
+                "admin_save_category",
+                {
+                  p_id: null,
+                  p_name: newCat.name,
+                  p_kind: newCat.kind,
+                  p_no_condition: newCat.no_condition,
+                  p_sort_order: categories.length + 1,
+                  p_active: true,
+                },
+                "Category added.",
+              ).then((ok) => {
+                if (ok) setNewCat({ name: "", kind: "general", no_condition: false });
+              })
+            }
+          >
+            Add category
+          </GhostButton>
+        </div>
+
+        {categories.length === 0 && !setup && (
+          <p className="mt-3 text-sm text-zinc-500">No categories.</p>
+        )}
+
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead>
+              <tr>
+                <th className={thCls}>Name</th>
+                <th className={thCls}>Form</th>
+                <th className={thCls}>No cond.</th>
+                <th className={thCls}>Order</th>
+                <th className={thCls}>Live</th>
+                <th className={thCls}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {categories.map((c) => (
+                <tr key={c.id} className="border-t border-zinc-100">
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={c.name}
+                      onChange={(e) => updCat(c.id, { name: e.target.value })}
+                      className={inputCls}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <select
+                      value={c.kind}
+                      onChange={(e) =>
+                        updCat(c.id, {
+                          kind: e.target.value as "general" | "property",
+                        })
+                      }
+                      className={inputCls}
+                    >
+                      <option value="general">Normal</option>
+                      <option value="property">Property</option>
+                    </select>
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <input
+                      type="checkbox"
+                      checked={c.no_condition}
+                      onChange={(e) =>
+                        updCat(c.id, { no_condition: e.target.checked })
+                      }
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="number"
+                      value={c.sort_order}
+                      onChange={(e) =>
+                        updCat(c.id, { sort_order: Number(e.target.value) })
+                      }
+                      className={`${inputCls} w-16`}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <input
+                      type="checkbox"
+                      checked={c.active}
+                      onChange={(e) => updCat(c.id, { active: e.target.checked })}
+                    />
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                    <GhostButton
+                      busy={busy}
+                      onClick={() =>
+                        call(
+                          "admin_save_category",
+                          {
+                            p_id: c.id,
+                            p_name: c.name,
+                            p_kind: c.kind,
+                            p_no_condition: c.no_condition,
+                            p_sort_order: c.sort_order,
+                            p_active: c.active,
+                          },
+                          "Category saved — ads using the old name were updated.",
+                        )
+                      }
+                    >
+                      Save
+                    </GhostButton>{" "}
+                    <DangerButton
+                      busy={busy}
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            `Delete "${c.name}"? (Only possible if no ads use it — you can deactivate instead.)`,
+                          )
+                        )
+                          return;
+                        call(
+                          "admin_delete_category",
+                          { p_id: c.id },
+                          "Category deleted.",
+                        );
+                      }}
+                    >
+                      Delete
+                    </DangerButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* ===================== COUNTRIES ===================== */}
+      <section className={`${cardCls} mt-6`}>
+        <h2 className="text-sm font-semibold">Countries</h2>
+
+        <div className="mt-3 flex flex-wrap items-end gap-3 border-b border-zinc-100 pb-3">
+          <label className={labelCls}>
+            Name
+            <input
+              value={newCountry.name}
+              onChange={(e) =>
+                setNewCountry({ ...newCountry, name: e.target.value })
+              }
+              placeholder="e.g. Ghana"
+              className={`${inputCls} w-44`}
+            />
+          </label>
+          <label className={labelCls}>
+            Currency
+            <input
+              value={newCountry.currency}
+              onChange={(e) =>
+                setNewCountry({
+                  ...newCountry,
+                  currency: e.target.value.toUpperCase().slice(0, 3),
+                })
+              }
+              placeholder="NGN"
+              className={`${inputCls} w-24`}
+            />
+          </label>
+          <GhostButton
+            busy={busy}
+            onClick={() =>
+              call(
+                "admin_save_country",
+                {
+                  p_id: null,
+                  p_name: newCountry.name,
+                  p_currency: newCountry.currency,
+                  p_sort_order: countries.length + 1,
+                  p_active: true,
+                },
+                "Country added.",
+              ).then((ok) => {
+                if (ok) setNewCountry({ name: "", currency: "NGN" });
+              })
+            }
+          >
+            Add country
+          </GhostButton>
+        </div>
+
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr>
+                <th className={thCls}>Name</th>
+                <th className={thCls}>Currency</th>
+                <th className={thCls}>Order</th>
+                <th className={thCls}>Live</th>
+                <th className={thCls}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {countries.map((c) => (
+                <tr key={c.id} className="border-t border-zinc-100">
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={c.name}
+                      onChange={(e) => updCountry(c.id, { name: e.target.value })}
+                      className={inputCls}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={c.currency}
+                      onChange={(e) =>
+                        updCountry(c.id, {
+                          currency: e.target.value.toUpperCase().slice(0, 3),
+                        })
+                      }
+                      className={`${inputCls} w-20`}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="number"
+                      value={c.sort_order}
+                      onChange={(e) =>
+                        updCountry(c.id, { sort_order: Number(e.target.value) })
+                      }
+                      className={`${inputCls} w-16`}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <input
+                      type="checkbox"
+                      checked={c.active}
+                      onChange={(e) =>
+                        updCountry(c.id, { active: e.target.checked })
+                      }
+                    />
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                    <GhostButton
+                      busy={busy}
+                      onClick={() =>
+                        call(
+                          "admin_save_country",
+                          {
+                            p_id: c.id,
+                            p_name: c.name,
+                            p_currency: c.currency,
+                            p_sort_order: c.sort_order,
+                            p_active: c.active,
+                          },
+                          "Country saved.",
+                        )
+                      }
+                    >
+                      Save
+                    </GhostButton>{" "}
+                    <DangerButton
+                      busy={busy}
+                      onClick={() => {
+                        if (!confirm(`Delete "${c.name}"? Its regions must be removed first.`))
+                          return;
+                        call(
+                          "admin_delete_country",
+                          { p_id: c.id },
+                          "Country deleted.",
+                        );
+                      }}
+                    >
+                      Delete
+                    </DangerButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* ===================== REGIONS ===================== */}
+      <section className={`${cardCls} mt-6`}>
+        <h2 className="text-sm font-semibold">
+          Regions (states) — shown in every location dropdown
+        </h2>
+
+        <div className="mt-3 flex flex-wrap items-end gap-3 border-b border-zinc-100 pb-3">
+          <label className={labelCls}>
+            Name
+            <input
+              value={newRegion.name}
+              onChange={(e) => setNewRegion({ ...newRegion, name: e.target.value })}
+              placeholder="e.g. Enugu"
+              className={`${inputCls} w-44`}
+            />
+          </label>
+          <label className={labelCls}>
+            Country
+            <select
+              value={newRegion.country_id}
+              onChange={(e) =>
+                setNewRegion({ ...newRegion, country_id: e.target.value })
+              }
+              className={`${inputCls} w-40`}
+            >
+              {countries.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <GhostButton
+            busy={busy}
+            onClick={() =>
+              call(
+                "admin_save_region",
+                {
+                  p_id: null,
+                  p_country_id: newRegion.country_id,
+                  p_name: newRegion.name,
+                  p_sort_order: regions.length + 1,
+                  p_active: true,
+                },
+                "Region added.",
+              ).then((ok) => {
+                if (ok) setNewRegion((r) => ({ ...r, name: "" }));
+              })
+            }
+          >
+            Add region
+          </GhostButton>
+        </div>
+
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead>
+              <tr>
+                <th className={thCls}>Name</th>
+                <th className={thCls}>Country</th>
+                <th className={thCls}>Order</th>
+                <th className={thCls}>Live</th>
+                <th className={thCls}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {regions.map((r) => (
+                <tr key={r.id} className="border-t border-zinc-100">
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={r.name}
+                      onChange={(e) => updRegion(r.id, { name: e.target.value })}
+                      className={inputCls}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <select
+                      value={r.country_id}
+                      onChange={(e) =>
+                        updRegion(r.id, { country_id: e.target.value })
+                      }
+                      className={inputCls}
+                    >
+                      {countries.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="number"
+                      value={r.sort_order}
+                      onChange={(e) =>
+                        updRegion(r.id, { sort_order: Number(e.target.value) })
+                      }
+                      className={`${inputCls} w-16`}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <input
+                      type="checkbox"
+                      checked={r.active}
+                      onChange={(e) => updRegion(r.id, { active: e.target.checked })}
+                    />
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                    <GhostButton
+                      busy={busy}
+                      onClick={() =>
+                        call(
+                          "admin_save_region",
+                          {
+                            p_id: r.id,
+                            p_country_id: r.country_id,
+                            p_name: r.name,
+                            p_sort_order: r.sort_order,
+                            p_active: r.active,
+                          },
+                          "Region saved — ads using the old name were updated.",
+                        )
+                      }
+                    >
+                      Save
+                    </GhostButton>{" "}
+                    <DangerButton
+                      busy={busy}
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            `Delete "${r.name}"? (Only possible if no ads use it — you can deactivate instead.)`,
+                          )
+                        )
+                          return;
+                        call("admin_delete_region", { p_id: r.id }, "Region deleted.");
+                      }}
+                    >
+                      Delete
+                    </DangerButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

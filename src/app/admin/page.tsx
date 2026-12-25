@@ -53,6 +53,12 @@ const LINKS: {
     permission: "reports.view",
   },
   {
+    href: "/admin/catalog",
+    label: "Categories & locations",
+    description: "Edit the dropdowns, chips and filters everywhere",
+    permission: "settings.manage",
+  },
+  {
     href: "/admin/staff",
     label: "Staff & roles",
     description: "Add staff and give out permissions",

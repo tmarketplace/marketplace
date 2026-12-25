@@ -1,0 +1,90 @@
+import { supabase } from "@/lib/supabase";
+import { CATEGORIES, NIGERIAN_STATES, NO_CONDITION_CATEGORIES } from "@/lib/constants";
+
+// Catalog = categories + locations, now stored in the database
+// (migration 0012_catalog.sql) and managed from /admin/catalog.
+// The public site reads them through the loaders below; if the tables
+// are missing (migration not run yet) everything falls back to the
+// original hardcoded lists, so the site never breaks.
+
+export type CatalogCategory = {
+  id: string;
+  name: string;
+  kind: "general" | "property";
+  no_condition: boolean;
+  sort_order: number;
+  active: boolean;
+};
+
+export type CatalogRegion = {
+  id: string;
+  country_id: string;
+  name: string;
+  sort_order: number;
+  active: boolean;
+};
+
+export type CatalogCountry = {
+  id: string;
+  name: string;
+  currency: string;
+  sort_order: number;
+  active: boolean;
+};
+
+/** The site's original hardcoded lists — used until 0012 runs. */
+export const FALLBACK_CATEGORIES: CatalogCategory[] = CATEGORIES.map(
+  (name, i) => ({
+    id: `fallback-${i}`,
+    name,
+    kind: name === "Real Estate" ? "property" : "general",
+    no_condition: (NO_CONDITION_CATEGORIES as readonly string[]).includes(name),
+    sort_order: i + 1,
+    active: true,
+  }),
+);
+
+export const FALLBACK_STATES: string[] = [...NIGERIAN_STATES];
+
+/** "Property" form fields follow the category's kind, not its name,
+ *  so renaming "Real Estate" in admin keeps its special form. */
+export function isPropertyCategory(
+  categories: CatalogCategory[],
+  name: string,
+): boolean {
+  const found = categories.find((c) => c.name === name);
+  return found ? found.kind === "property" : name === "Real Estate";
+}
+
+/** Hide the New/Used question for jobs, services and property ads. */
+export function categoryNeedsCondition(
+  categories: CatalogCategory[],
+  name: string,
+): boolean {
+  const found = categories.find((c) => c.name === name);
+  return found ? !found.no_condition : !(NO_CONDITION_CATEGORIES as readonly string[]).includes(name);
+}
+
+/**
+ * Server-side loader for public pages (home, browse). RLS already
+ * restricts anon to active rows; errors (table missing) fall back to
+ * the original hardcoded lists.
+ */
+export async function loadPublicCatalog(): Promise<{
+  categories: CatalogCategory[];
+  states: string[];
+}> {
+  const [cats, regs] = await Promise.all([
+    supabase.from("categories").select("*").order("sort_order").order("name"),
+    supabase.from("regions").select("*").order("sort_order").order("name"),
+  ]);
+
+  return {
+    categories: cats.error
+      ? FALLBACK_CATEGORIES
+      : (cats.data ?? []).filter((c) => c.active),
+    states: regs.error
+      ? FALLBACK_STATES
+      : (regs.data ?? []).filter((r) => r.active).map((r) => r.name),
+  };
+}

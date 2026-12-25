@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES, NIGERIAN_STATES } from "@/lib/constants";
+import {
+  isPropertyCategory,
+  loadPublicCatalog,
+  type CatalogCategory,
+} from "@/lib/catalog";
 import ListingCard from "@/components/ListingCard";
 
 export const PAGE_SIZE = 24;
@@ -54,7 +58,13 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   return s ? `/listings?${s}` : "/listings";
 }
 
-function FilterChips({ category }: { category?: string }) {
+function FilterChips({
+  category,
+  categories,
+}: {
+  category?: string;
+  categories: CatalogCategory[];
+}) {
   return (
     <div className="mt-4 flex flex-wrap gap-2">
       <Link
@@ -67,24 +77,30 @@ function FilterChips({ category }: { category?: string }) {
       >
         All
       </Link>
-      {CATEGORIES.map((c) => (
+      {categories.map((c) => (
         <Link
-          key={c}
-          href={buildHref({ category: c, page: 1 })}
+          key={c.id}
+          href={buildHref({ category: c.name, page: 1 })}
           className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-            category === c
+            category === c.name
               ? "bg-emerald-600 text-white"
               : "bg-white border border-zinc-200 text-zinc-700 hover:border-emerald-600"
           }`}
         >
-          {c}
+          {c.name}
         </Link>
       ))}
     </div>
   );
 }
 
-async function Results({ query }: { query: ListingQuery }) {
+async function Results({
+  query,
+  categories,
+}: {
+  query: ListingQuery;
+  categories: CatalogCategory[];
+}) {
   const { category, q, location, state, city, condition, purpose, sort, min, max, page = 1 } = query;
 
   let builder = supabase
@@ -100,7 +116,11 @@ async function Results({ query }: { query: ListingQuery }) {
   if (condition === "new" || condition === "used") {
     builder = builder.eq("condition", condition);
   }
-  if (category === "Real Estate" && (purpose === "sale" || purpose === "rent")) {
+  if (
+    category &&
+    isPropertyCategory(categories, category) &&
+    (purpose === "sale" || purpose === "rent")
+  ) {
     builder = builder.eq("purpose", purpose);
   }
   if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
@@ -198,9 +218,17 @@ const SORT_OPTIONS = [
   { value: "price-desc", label: "Price: high → low" },
 ];
 
-function SearchPanel({ query }: { query: ListingQuery }) {
+function SearchPanel({
+  query,
+  categories,
+  states,
+}: {
+  query: ListingQuery;
+  categories: CatalogCategory[];
+  states: string[];
+}) {
   const { category, q, location, state, city, condition, purpose, sort = "newest", min, max } = query;
-  const isRealEstate = category === "Real Estate";
+  const isRealEstate = !!category && isPropertyCategory(categories, category);
 
   return (
     <>
@@ -231,7 +259,7 @@ function SearchPanel({ query }: { query: ListingQuery }) {
         </button>
       </form>
 
-      <FilterChips category={category} />
+      <FilterChips category={category} categories={categories} />
 
       {/* Advanced filters */}
       <form
@@ -251,7 +279,7 @@ function SearchPanel({ query }: { query: ListingQuery }) {
             className="mt-1 block w-40 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
           >
             <option value="">All states</option>
-            {NIGERIAN_STATES.map((s) => (
+            {states.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -383,11 +411,13 @@ async function ListingsShell({
     page: Math.max(1, Number(first(params.page)) || 1),
   };
 
+  const { categories, states } = await loadPublicCatalog();
+
   return (
     <>
-      <SearchPanel query={query} />
+      <SearchPanel query={query} categories={categories} states={states} />
       <Suspense fallback={<ResultsFallback />}>
-        <Results query={query} />
+        <Results query={query} categories={categories} />
       </Suspense>
     </>
   );

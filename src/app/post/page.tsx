@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
+import { PROPERTY_TYPES, BEDROOM_OPTIONS } from "@/lib/constants";
 import {
-  CATEGORIES,
-  NIGERIAN_STATES,
-  NO_CONDITION_CATEGORIES,
-  PROPERTY_TYPES,
-  BEDROOM_OPTIONS,
-} from "@/lib/constants";
+  FALLBACK_CATEGORIES,
+  FALLBACK_STATES,
+  categoryNeedsCondition,
+  isPropertyCategory,
+  type CatalogCategory,
+} from "@/lib/catalog";
 import { imageHash, watermarkImage } from "@/lib/images";
 
 const MAX_PHOTOS = 8;
@@ -24,13 +25,13 @@ type PhotoItem = {
 };
 
 /** "Lagos State" / "Federal Capital Territory" → our dropdown values. */
-function matchState(raw: unknown): string | undefined {
+function matchState(raw: unknown, states: string[]): string | undefined {
   if (typeof raw !== "string" || !raw.trim()) return undefined;
   const r = raw.toLowerCase().replace(/\s+state$/, "").trim();
   if (r.includes("federal capital") || r.includes("fct") || r === "abuja") {
-    return "FCT (Abuja)";
+    return states.includes("FCT (Abuja)") ? "FCT (Abuja)" : undefined;
   }
-  return NIGERIAN_STATES.find((s) => {
+  return states.find((s) => {
     const t = s.toLowerCase().replace(/\s*\(.*\)$/, "");
     return t === r || r.includes(t) || t.includes(r);
   });
@@ -42,7 +43,7 @@ export default function PostPage() {
 
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
-  const [category, setCategory] = useState<string>(CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(FALLBACK_CATEGORIES[0].name);
   const [state, setState] = useState<string>("");
   const [city, setCity] = useState("");
   const [condition, setCondition] = useState<"" | "new" | "used">("");
@@ -57,13 +58,19 @@ export default function PostPage() {
   const [locating, setLocating] = useState(false);
   const [locMsg, setLocMsg] = useState<string | null>(null);
 
+  // Catalog (categories + states) from the database, with the original
+  // hardcoded lists as fallback until migration 0012 has run.
+  const [categories, setCategories] = useState<CatalogCategory[]>(
+    FALLBACK_CATEGORIES,
+  );
+  const [states, setStates] = useState<string[]>(FALLBACK_STATES);
+
   const stateTouched = useRef(false); // user picked a state manually
   const geoTried = useRef(false);
+  const statesRef = useRef<string[]>(FALLBACK_STATES);
 
-  const needsCondition = !(NO_CONDITION_CATEGORIES as readonly string[]).includes(
-    category,
-  );
-  const isRealEstate = category === "Real Estate";
+  const needsCondition = categoryNeedsCondition(categories, category);
+  const isRealEstate = isPropertyCategory(categories, category);
   const needsBedrooms =
     isRealEstate && propertyType !== "" && propertyType !== "Land";
 
@@ -71,6 +78,34 @@ export default function PostPage() {
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  // Load categories + states from the database (RLS only exposes active
+  // rows; errors fall back to the hardcoded lists so the form always works).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [cats, regs] = await Promise.all([
+        supabase.from("categories").select("*").order("sort_order").order("name"),
+        supabase.from("regions").select("*").order("sort_order").order("name"),
+      ]);
+      if (cancelled) return;
+      if (!cats.error && cats.data && cats.data.length > 0) {
+        const list = cats.data.filter((c) => c.active);
+        setCategories(list);
+        setCategory((prev) =>
+          list.some((c) => c.name === prev) ? prev : list[0].name,
+        );
+      }
+      if (!regs.error && regs.data && regs.data.length > 0) {
+        const list = regs.data.filter((r) => r.active).map((r) => r.name);
+        setStates(list);
+        statesRef.current = list;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!needsCondition) setCondition("");
@@ -103,7 +138,10 @@ export default function PostPage() {
           const json = await res.json();
           const addr = json.address ?? {};
 
-          const detected = matchState(addr.state ?? addr.province ?? addr.region);
+          const detected = matchState(
+            addr.state ?? addr.province ?? addr.region,
+            statesRef.current,
+          );
           if (detected && !stateTouched.current) setState(detected);
 
           const detectedCity = addr.city || addr.town || addr.village || "";
@@ -391,9 +429,9 @@ export default function PostPage() {
               onChange={(e) => setCategory(e.target.value)}
               className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
             >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {categories.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -481,7 +519,7 @@ export default function PostPage() {
               className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
             >
               <option value="">Choose state…</option>
-              {NIGERIAN_STATES.map((s) => (
+              {states.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>

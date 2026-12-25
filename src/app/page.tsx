@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES } from "@/lib/constants";
+import { loadPublicCatalog } from "@/lib/catalog";
 import ListingCard from "@/components/ListingCard";
 
 async function LatestAds() {
@@ -52,6 +52,40 @@ function AdsFallback() {
   );
 }
 
+// Categories come from the database (managed in /admin/catalog), with a
+// fallback to the original hardcoded list if migration 0012 hasn't run.
+async function CategoryGrid() {
+  const { categories } = await loadPublicCatalog();
+
+  return (
+    <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {categories.map((cat) => (
+        <li key={cat.id}>
+          <Link
+            href={`/listings?category=${encodeURIComponent(cat.name)}`}
+            className="block rounded-lg border border-zinc-200 bg-white px-4 py-5 text-center text-sm font-medium shadow-sm hover:border-emerald-600 hover:text-emerald-700"
+          >
+            {cat.name}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CategoryGridFallback() {
+  return (
+    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div
+          key={i}
+          className="h-16 animate-pulse rounded-lg border border-zinc-200 bg-white"
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function Home() {
   return (
     <div className="flex flex-col flex-1 bg-zinc-50 text-zinc-900">
@@ -89,18 +123,9 @@ export default function Home() {
             See all →
           </Link>
         </div>
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {CATEGORIES.map((cat) => (
-            <li key={cat}>
-              <Link
-                href={`/listings?category=${encodeURIComponent(cat)}`}
-                className="block rounded-lg border border-zinc-200 bg-white px-4 py-5 text-center text-sm font-medium shadow-sm hover:border-emerald-600 hover:text-emerald-700"
-              >
-                {cat}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Suspense fallback={<CategoryGridFallback />}>
+          <CategoryGrid />
+        </Suspense>
       </section>
 
       {/* Latest ads */}
