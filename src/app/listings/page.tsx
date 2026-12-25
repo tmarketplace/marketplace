@@ -6,6 +6,7 @@ import {
   loadPublicCatalog,
   type CatalogCategory,
 } from "@/lib/catalog";
+import { formatPrice } from "@/lib/listings";
 import ListingCard from "@/components/ListingCard";
 
 export const PAGE_SIZE = 24;
@@ -58,22 +59,25 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   return s ? `/listings?${s}` : "/listings";
 }
 
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "price-asc", label: "Price: low → high" },
+  { value: "price-desc", label: "Price: high → low" },
+];
+
 function FilterChips({
-  category,
+  query,
   categories,
 }: {
-  category?: string;
+  query: ListingQuery;
   categories: CatalogCategory[];
 }) {
+  const { category } = query;
   return (
-    <div className="mt-4 flex flex-wrap gap-2">
+    <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
       <Link
         href={buildHref({ category: undefined })}
-        className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-          !category
-            ? "bg-emerald-600 text-white"
-            : "bg-white border border-zinc-200 text-zinc-700 hover:border-emerald-600"
-        }`}
+        className={`chip shrink-0 ${!category ? "chip-active" : ""}`}
       >
         All
       </Link>
@@ -81,15 +85,93 @@ function FilterChips({
         <Link
           key={c.id}
           href={buildHref({ category: c.name, page: 1 })}
-          className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-            category === c.name
-              ? "bg-emerald-600 text-white"
-              : "bg-white border border-zinc-200 text-zinc-700 hover:border-emerald-600"
-          }`}
+          className={`chip shrink-0 ${category === c.name ? "chip-active" : ""}`}
         >
           {c.name}
         </Link>
       ))}
+    </div>
+  );
+}
+
+function ActiveFilters({ query }: { query: ListingQuery }) {
+  const {
+    q,
+    category,
+    location,
+    state,
+    city,
+    condition,
+    purpose,
+    sort,
+    min,
+    max,
+  } = query;
+
+  const chips: { key: string; label: string; clear: Partial<ListingQuery> }[] =
+    [];
+
+  if (q) chips.push({ key: "q", label: `“${q}”`, clear: { q: undefined } });
+  if (category)
+    chips.push({ key: "category", label: category, clear: { category: undefined } });
+  if (location)
+    chips.push({ key: "location", label: `Near ${location}`, clear: { location: undefined } });
+  if (state)
+    chips.push({ key: "state", label: state, clear: { state: undefined } });
+  if (city)
+    chips.push({ key: "city", label: city, clear: { city: undefined } });
+  if (condition)
+    chips.push({
+      key: "condition",
+      label: condition === "new" ? "New" : "Used",
+      clear: { condition: undefined },
+    });
+  if (purpose)
+    chips.push({
+      key: "purpose",
+      label: purpose === "sale" ? "For Sale" : "For Rent",
+      clear: { purpose: undefined },
+    });
+  if (min && !Number.isNaN(Number(min)))
+    chips.push({
+      key: "min",
+      label: `Min ${formatPrice(Number(min))}`,
+      clear: { min: undefined },
+    });
+  if (max && !Number.isNaN(Number(max)))
+    chips.push({
+      key: "max",
+      label: `Max ${formatPrice(Number(max))}`,
+      clear: { max: undefined },
+    });
+  if (sort && sort !== "newest")
+    chips.push({
+      key: "sort",
+      label: SORT_OPTIONS.find((o) => o.value === sort)?.label ?? sort,
+      clear: { sort: undefined },
+    });
+
+  if (chips.length === 0) return null;
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <span className="text-xs font-medium text-zinc-500">Active:</span>
+      {chips.map((c) => (
+        <Link
+          key={c.key}
+          href={buildHref({ ...query, ...c.clear, page: 1 })}
+          aria-label={`Remove filter ${c.label}`}
+          className="chip border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400"
+        >
+          {c.label} <span aria-hidden>×</span>
+        </Link>
+      ))}
+      <Link
+        href="/listings"
+        className="text-xs font-semibold text-emerald-700 hover:underline"
+      >
+        Clear all
+      </Link>
     </div>
   );
 }
@@ -135,7 +217,7 @@ async function Results({
 
   if (error) {
     return (
-      <div className="mt-6 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+      <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
         Could not load listings: {error.message}
       </div>
     );
@@ -147,24 +229,28 @@ async function Results({
 
   if (total === 0) {
     return (
-      <div className="mt-10 rounded-lg border border-dashed border-zinc-300 bg-white p-10 text-center">
+      <div className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center">
         <p className="text-4xl">🛒</p>
-        <p className="mt-3 font-medium">No ads match your search</p>
+        <p className="mt-3 text-base font-semibold">No ads match your search</p>
         <p className="mt-1 text-sm text-zinc-600">
           Try different words or filters — or{" "}
-          <Link href="/post" className="font-medium text-emerald-700">
+          <Link href="/post" className="font-medium text-emerald-700 hover:underline">
             post a free ad
           </Link>
           .
         </p>
+        <Link href="/listings" className="btn btn-ghost mt-5 py-2.5 text-xs">
+          Clear filters
+        </Link>
       </div>
     );
   }
 
   return (
     <>
-      <p className="mt-6 text-sm text-zinc-500">
-        {total} ad{total === 1 ? "" : "s"} found
+      <p className="mt-5 text-sm text-zinc-500">
+        <span className="font-semibold text-zinc-800">{total}</span> ad
+        {total === 1 ? "" : "s"} found
         {shown < total && ` · showing ${shown}`}
       </p>
 
@@ -179,7 +265,7 @@ async function Results({
           {page > 1 && (
             <Link
               href={buildHref({ ...query, page: page - 1 })}
-              className="rounded-full border border-zinc-300 bg-white px-5 py-2 text-sm font-medium hover:border-emerald-600"
+              className="btn btn-ghost py-2.5 text-xs"
             >
               ← Previous
             </Link>
@@ -188,7 +274,7 @@ async function Results({
           {hasMore && (
             <Link
               href={buildHref({ ...query, page: page + 1 })}
-              className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+              className="btn btn-primary py-2.5 text-xs"
             >
               Next →
             </Link>
@@ -205,20 +291,15 @@ function ResultsFallback() {
       {Array.from({ length: 8 }).map((_, i) => (
         <div
           key={i}
-          className="h-52 animate-pulse rounded-lg border border-zinc-200 bg-white"
+          className="h-60 animate-pulse rounded-2xl border border-zinc-200 bg-white"
         />
       ))}
     </div>
   );
 }
 
-const SORT_OPTIONS = [
-  { value: "newest", label: "Newest first" },
-  { value: "price-asc", label: "Price: low → high" },
-  { value: "price-desc", label: "Price: high → low" },
-];
-
-function SearchPanel({
+/** Shared advanced-filter form: rendered in the desktop sidebar and the mobile sheet. */
+function FilterForm({
   query,
   categories,
   states,
@@ -231,19 +312,148 @@ function SearchPanel({
   const isRealEstate = !!category && isPropertyCategory(categories, category);
 
   return (
+    <form method="GET" action="/listings" className="flex flex-col gap-3">
+      {q && <input type="hidden" name="q" value={q} />}
+      {category && <input type="hidden" name="category" value={category} />}
+      {location && <input type="hidden" name="location" value={location} />}
+
+      <p className="text-sm font-bold text-zinc-900">Filters</p>
+
+      <label className="text-xs font-medium text-zinc-600">
+        State
+        <select name="state" defaultValue={state ?? ""} className="field mt-1">
+          <option value="">All states</option>
+          {states.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="text-xs font-medium text-zinc-600">
+        City
+        <input
+          type="text"
+          name="city"
+          defaultValue={city ?? ""}
+          placeholder="e.g. Ikeja"
+          className="field mt-1"
+        />
+      </label>
+
+      <label className="text-xs font-medium text-zinc-600">
+        Condition
+        <select name="condition" defaultValue={condition ?? ""} className="field mt-1">
+          <option value="">Any</option>
+          <option value="new">New</option>
+          <option value="used">Used</option>
+        </select>
+      </label>
+
+      {isRealEstate && (
+        <label className="text-xs font-medium text-zinc-600">
+          Purpose
+          <select name="purpose" defaultValue={purpose ?? ""} className="field mt-1">
+            <option value="">Any</option>
+            <option value="sale">For Sale</option>
+            <option value="rent">For Rent</option>
+          </select>
+        </label>
+      )}
+
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs font-medium text-zinc-600">
+          Min price (₦)
+          <input
+            type="number"
+            name="min"
+            min={0}
+            defaultValue={min ?? ""}
+            placeholder="0"
+            className="field mt-1"
+          />
+        </label>
+        <label className="text-xs font-medium text-zinc-600">
+          Max price (₦)
+          <input
+            type="number"
+            name="max"
+            min={0}
+            defaultValue={max ?? ""}
+            placeholder="Any"
+            className="field mt-1"
+          />
+        </label>
+      </div>
+
+      <label className="text-xs font-medium text-zinc-600">
+        Sort by
+        <select name="sort" defaultValue={sort} className="field mt-1">
+          {SORT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="mt-1 flex gap-2">
+        <button type="submit" className="btn btn-primary flex-1 py-2.5 text-xs">
+          Apply filters
+        </button>
+        <Link href="/listings" className="btn btn-ghost py-2.5 text-xs">
+          Reset
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+function SearchHeader({
+  query,
+  categories,
+}: {
+  query: ListingQuery;
+  categories: CatalogCategory[];
+}) {
+  const { category, q, location, state, city, condition, purpose, sort = "newest", min, max } = query;
+
+  return (
     <>
-      <h1 className="text-2xl font-bold">
+      <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
         {category ? category : q ? `Search: “${q}”` : "All listings"}
       </h1>
+      <p className="mt-1 text-sm text-zinc-500">
+        Find great deals from sellers across Nigeria.
+      </p>
 
       {/* Keyword search */}
-      <form method="GET" action="/listings" className="mt-4 flex flex-col gap-3 sm:flex-row">
+      <form
+        method="GET"
+        action="/listings"
+        className="mt-4 flex items-center gap-2 rounded-full border border-zinc-200 bg-white p-1.5 shadow-sm transition focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10"
+      >
+        <svg
+          aria-hidden
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          className="ml-3 shrink-0 text-zinc-400"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
         <input
           type="search"
           name="q"
           defaultValue={q ?? ""}
           placeholder="Search ads…"
-          className="flex-1 rounded-full border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-emerald-600"
+          className="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm outline-none placeholder:text-zinc-400"
         />
         {category && <input type="hidden" name="category" value={category} />}
         {location && <input type="hidden" name="location" value={location} />}
@@ -254,138 +464,33 @@ function SearchPanel({
         {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
         {min && <input type="hidden" name="min" value={min} />}
         {max && <input type="hidden" name="max" value={max} />}
-        <button className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+        <button type="submit" className="btn btn-primary px-5 py-2.5">
           Search
         </button>
       </form>
 
-      <FilterChips category={category} categories={categories} />
-
-      {/* Advanced filters */}
-      <form
-        method="GET"
-        action="/listings"
-        className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-3"
-      >
-        {q && <input type="hidden" name="q" value={q} />}
-        {category && <input type="hidden" name="category" value={category} />}
-        {location && <input type="hidden" name="location" value={location} />}
-
-        <label className="text-xs font-medium text-zinc-600">
-          State
-          <select
-            name="state"
-            defaultValue={state ?? ""}
-            className="mt-1 block w-40 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
-          >
-            <option value="">All states</option>
-            {states.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="text-xs font-medium text-zinc-600">
-          City
-          <input
-            type="text"
-            name="city"
-            defaultValue={city ?? ""}
-            placeholder="e.g. Ikeja"
-            className="mt-1 block w-32 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-zinc-600">
-          Condition
-          <select
-            name="condition"
-            defaultValue={condition ?? ""}
-            className="mt-1 block w-32 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
-          >
-            <option value="">Any</option>
-            <option value="new">New</option>
-            <option value="used">Used</option>
-          </select>
-        </label>
-
-        {isRealEstate && (
-          <label className="text-xs font-medium text-zinc-600">
-            Purpose
-            <select
-              name="purpose"
-              defaultValue={purpose ?? ""}
-              className="mt-1 block w-36 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
-            >
-              <option value="">Any</option>
-              <option value="sale">For Sale</option>
-              <option value="rent">For Rent</option>
-            </select>
-          </label>
-        )}
-
-        <label className="text-xs font-medium text-zinc-600">
-          Min price (₦)
-          <input
-            type="number"
-            name="min"
-            min={0}
-            defaultValue={min ?? ""}
-            placeholder="0"
-            className="mt-1 block w-28 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-zinc-600">
-          Max price (₦)
-          <input
-            type="number"
-            name="max"
-            min={0}
-            defaultValue={max ?? ""}
-            placeholder="Any"
-            className="mt-1 block w-28 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
-          />
-        </label>
-
-        <label className="text-xs font-medium text-zinc-600">
-          Sort by
-          <select
-            name="sort"
-            defaultValue={sort}
-            className="mt-1 block w-44 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm bg-white outline-none focus:border-emerald-600"
-          >
-            {SORT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <button className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
-          Apply
-        </button>
-        <Link
-          href="/listings"
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-600 hover:border-emerald-600"
-        >
-          Reset
-        </Link>
-      </form>
+      <FilterChips query={query} categories={categories} />
+      <ActiveFilters query={query} />
     </>
   );
 }
 
 function PageFallback() {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="h-8 w-48 animate-pulse rounded bg-zinc-200" />
-      <div className="h-10 w-full animate-pulse rounded-full bg-zinc-200" />
-      <div className="h-24 w-full animate-pulse rounded-xl bg-zinc-100" />
-      <ResultsFallback />
+    <div className="grid gap-6 md:grid-cols-[250px_minmax(0,1fr)]">
+      <div className="hidden md:block">
+        <div className="h-96 animate-pulse rounded-2xl border border-zinc-200 bg-white" />
+      </div>
+      <div className="flex flex-col gap-4">
+        <div className="h-8 w-48 animate-pulse rounded bg-zinc-200" />
+        <div className="h-11 w-full animate-pulse rounded-full bg-zinc-200" />
+        <div className="flex gap-2">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-7 w-20 animate-pulse rounded-full bg-zinc-200" />
+          ))}
+        </div>
+        <ResultsFallback />
+      </div>
     </div>
   );
 }
@@ -414,12 +519,32 @@ async function ListingsShell({
   const { categories, states } = await loadPublicCatalog();
 
   return (
-    <>
-      <SearchPanel query={query} categories={categories} states={states} />
-      <Suspense fallback={<ResultsFallback />}>
-        <Results query={query} categories={categories} />
-      </Suspense>
-    </>
+    <div className="grid gap-6 md:grid-cols-[250px_minmax(0,1fr)]">
+      {/* Desktop filter sidebar */}
+      <aside className="hidden md:block">
+        <div className="card sticky top-20 p-4">
+          <FilterForm query={query} categories={categories} states={states} />
+        </div>
+      </aside>
+
+      <div className="min-w-0">
+        <SearchHeader query={query} categories={categories} />
+
+        {/* Mobile filter sheet (collapsible) */}
+        <details className="group mt-4 md:hidden">
+          <summary className="btn btn-ghost w-full cursor-pointer list-none py-2.5 [&::-webkit-details-marker]:hidden">
+            ⚙️ Filters &amp; sort
+          </summary>
+          <div className="card mt-2 p-4">
+            <FilterForm query={query} categories={categories} states={states} />
+          </div>
+        </details>
+
+        <Suspense fallback={<ResultsFallback />}>
+          <Results query={query} categories={categories} />
+        </Suspense>
+      </div>
+    </div>
   );
 }
 

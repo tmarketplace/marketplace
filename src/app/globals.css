@@ -101,3 +101,56 @@ body {
     radial-gradient(800px 380px at 90% 0%, rgba(16, 163, 127, 0.14), transparent 55%),
     linear-gradient(180deg, #ffffff 0%, #f4fbf8 100%);
 }
+
+/* Friendly filter chip, used on browse + listing filters */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0.4rem 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #3f3f46;
+  transition: all 0.15s ease;
+}
+.chip:hover {
+  border-color: var(--brand);
+  color: var(--brand-dark);
+}
+.chip-active {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.chip-active:hover {
+  color: #fff;
+}
+
+/* Slightly larger select/input helper for touch-friendly forms */
+.field-lg {
+  padding: 0.8rem 1rem;
+  font-size: 0.95rem;
+  border-radius: 14px;
+}
+
+/* Sticky mobile action bar clearance */
+.pb-safe-bar {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 768px) {
+  .pb-safe-bar {
+    padding-bottom: 0;
+  }
+}
+
+/* Hide scrollbars on horizontally scrolling chip rows */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

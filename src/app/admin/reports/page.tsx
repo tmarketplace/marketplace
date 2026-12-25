@@ -109,7 +109,7 @@ export default function ReportsPage() {
       <PageHeader title="Reports & complaints">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>
@@ -149,7 +149,7 @@ export default function ReportsPage() {
                   Ad:{" "}
                   <Link
                     href={`/listings/${r.listing.id}`}
-                    className="font-medium text-emerald-700 hover:underline"
+                    className="font-medium text-brand-dark hover:underline"
                   >
                     {r.listing.title}
                   </Link>

@@ -121,26 +121,37 @@ export default function InboxPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-bold">Messages</h1>
+    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-10">
+      <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+        Messages
+      </h1>
+      <p className="mt-1 text-sm text-zinc-500">
+        Chat with buyers and sellers about your ads.
+      </p>
 
-      {fetching && <p className="mt-6 text-sm text-zinc-500">Loading chats…</p>}
+      {fetching && (
+        <div className="mt-6 flex flex-col gap-2">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-[4.75rem] animate-pulse rounded-2xl border border-zinc-200 bg-white"
+            />
+          ))}
+        </div>
+      )}
 
       {!fetching && rows.length === 0 && (
-        <div className="mt-8 rounded-lg border border-dashed border-zinc-300 bg-white p-10 text-center">
+        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
           <p className="text-4xl">💬</p>
-          <p className="mt-3 font-medium">No conversations yet</p>
-          <p className="mt-1 text-sm text-zinc-600">
+          <p className="mt-3 font-semibold">No conversations yet</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
             Find an ad you like and tap{" "}
             <span className="font-medium text-emerald-700">
               Chat with seller
             </span>{" "}
             to start talking.
           </p>
-          <Link
-            href="/listings"
-            className="mt-4 inline-block rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
+          <Link href="/listings" className="btn btn-primary mt-4">
             Browse ads
           </Link>
         </div>
@@ -151,9 +162,9 @@ export default function InboxPage() {
           <li key={conv.id}>
             <Link
               href={`/chat/${conv.id}`}
-              className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm hover:border-emerald-600"
+              className="card flex items-center gap-3 p-3.5 transition-all hover:border-emerald-400 hover:shadow-md"
             >
-              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-100 flex items-center justify-center">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-100">
                 {listing && listingCoverImage(listing) ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -168,7 +179,7 @@ export default function InboxPage() {
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-semibold">
+                  <span className="truncate text-sm font-semibold text-zinc-900">
                     {otherName}
                   </span>
                   <span className="shrink-0 text-xs text-zinc-400">
@@ -180,7 +191,7 @@ export default function InboxPage() {
                   {listing && ` · ${formatPrice(listing.price)}`}
                 </p>
                 <p
-                  className={`truncate text-sm ${
+                  className={`mt-0.5 truncate text-sm ${
                     unread > 0 ? "font-semibold text-zinc-900" : "text-zinc-600"
                   }`}
                 >
@@ -191,7 +202,7 @@ export default function InboxPage() {
               </div>
 
               {unread > 0 && (
-                <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">
+                <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white">
                   {unread}
                 </span>
               )}

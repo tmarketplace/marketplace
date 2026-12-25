@@ -43,7 +43,7 @@ type RegionRow = {
 };
 
 const inputCls =
-  "rounded-lg border border-zinc-300 px-2 py-1.5 text-sm outline-none focus:border-emerald-600 bg-white";
+  "rounded-lg border border-zinc-300 px-2 py-1.5 text-sm outline-none focus:border-brand bg-white";
 const labelCls = "flex flex-col gap-1 text-[11px] font-medium text-zinc-500";
 const cardCls = "rounded-xl border border-zinc-200 bg-white p-4 shadow-sm";
 const thCls = "px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-400";
@@ -150,7 +150,7 @@ export default function AdminCatalogPage() {
       <PageHeader title="Categories & locations">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>

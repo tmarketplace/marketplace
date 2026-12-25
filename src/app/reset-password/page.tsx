@@ -80,20 +80,20 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="flex flex-1 items-center justify-center bg-zinc-50 px-4 py-12">
-      <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold">Choose a new password</h1>
+      <div className="w-full max-w-sm card p-6">
+        <h1 className="text-2xl font-extrabold tracking-tight">Choose a new password</h1>
         <p className="mt-1 text-sm text-zinc-600">
           Set a new password for your Tonlists account.
         </p>
 
         {error && (
-          <div className="mt-4 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
 
         {done && (
-          <div className="mt-4 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800">
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
             ✅ Password updated — taking you to Tonlists…
           </div>
         )}
@@ -103,7 +103,7 @@ export default function ResetPasswordPage() {
         )}
 
         {ready && !hasSession && !done && (
-          <div className="mt-5 rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800">
+          <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
             This reset link is invalid or has expired.
             <p className="mt-3">
               <Link
@@ -126,7 +126,7 @@ export default function ResetPasswordPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+                className="field mt-1"
                 placeholder="At least 6 characters"
               />
             </label>
@@ -137,14 +137,14 @@ export default function ResetPasswordPage() {
                 required
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+                className="field mt-1"
                 placeholder="Repeat the password"
               />
             </label>
             <button
               type="submit"
               disabled={busy}
-              className="rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="btn btn-primary"
             >
               {busy ? "Updating…" : "Update password"}
             </button>

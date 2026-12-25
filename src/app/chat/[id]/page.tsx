@@ -247,10 +247,7 @@ function ThreadContent() {
         <p className="mt-2 text-sm text-zinc-600">
           This chat doesn&apos;t exist or you&apos;re not part of it.
         </p>
-        <Link
-          href="/chat"
-          className="mt-5 inline-block rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
+        <Link href="/chat" className="btn btn-primary mt-5">
           ← Back to messages
         </Link>
       </div>
@@ -258,21 +255,22 @@ function ThreadContent() {
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-132px)] min-h-[420px] w-full max-w-2xl flex-col px-4 py-4">
+    <div className="mx-auto flex h-[calc(100dvh-8.5rem)] min-h-[420px] w-full max-w-2xl flex-col px-3 py-3 sm:px-4 sm:py-4">
       {/* Header */}
       <div className="flex items-center gap-3 border-b border-zinc-200 pb-3">
         <Link
           href="/chat"
-          className="rounded-full border border-zinc-300 px-3 py-1.5 text-sm hover:border-emerald-600"
+          aria-label="Back to messages"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-sm text-zinc-600 transition hover:border-emerald-500 hover:text-emerald-700"
         >
           ←
         </Link>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{otherName}</p>
+          <p className="truncate text-sm font-bold text-zinc-900">{otherName}</p>
           {listing ? (
             <Link
               href={`/listings/${listing.id}`}
-              className="truncate text-xs text-zinc-500 hover:text-emerald-700"
+              className="block truncate text-xs text-zinc-500 hover:text-emerald-700"
             >
               {listing.title} · {formatPrice(listing.price)}
             </Link>
@@ -285,13 +283,13 @@ function ThreadContent() {
           <img
             src={listingCoverImage(listing)!}
             alt=""
-            className="h-10 w-10 shrink-0 rounded-lg object-cover"
+            className="h-11 w-11 shrink-0 rounded-xl border border-zinc-200 object-cover"
           />
         )}
       </div>
 
       {/* Safety notice */}
-      <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800">
+      <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
         ⚠️ Keep chat on-platform. Never send money before meeting and checking
         the item.
       </p>
@@ -312,13 +310,15 @@ function ThreadContent() {
               className={`flex ${mine ? "justify-end" : "justify-start"}`}
             >
               <div
-                className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${
+                className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${
                   mine
-                    ? "bg-emerald-600 text-white rounded-br-sm"
-                    : "border border-zinc-200 bg-white text-zinc-900 rounded-bl-sm"
+                    ? "rounded-br-md bg-emerald-600 text-white"
+                    : "rounded-bl-md border border-zinc-200 bg-white text-zinc-900"
                 }`}
               >
-                <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                <p className="whitespace-pre-wrap break-words leading-relaxed">
+                  {m.body}
+                </p>
                 <p
                   className={`mt-1 text-[10px] ${
                     mine ? "text-emerald-100" : "text-zinc-400"
@@ -334,7 +334,7 @@ function ThreadContent() {
       </div>
 
       {error && (
-        <div className="mb-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+        <div className="mb-2 rounded-xl border border-red-200 bg-red-50 p-2 text-xs text-red-700">
           {error}
         </div>
       )}
@@ -347,12 +347,12 @@ function ThreadContent() {
           onChange={(e) => setText(e.target.value)}
           maxLength={5000}
           placeholder="Type a message…"
-          className="flex-1 rounded-full border border-zinc-300 px-4 py-2.5 text-sm outline-none focus:border-emerald-600"
+          className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
         />
         <button
           type="submit"
           disabled={sending || !text.trim()}
-          className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="btn btn-primary shrink-0 px-5 py-2.5 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {sending ? "…" : "Send"}
         </button>

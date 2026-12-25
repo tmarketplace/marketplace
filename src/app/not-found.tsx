@@ -3,7 +3,7 @@ import Link from "next/link";
 export default function NotFound() {
   return (
     <div className="flex flex-1 items-center justify-center bg-zinc-50 px-4 py-20">
-      <div className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
+      <div className="w-full max-w-md card p-8 text-center">
         <p className="text-5xl">🧭</p>
         <p className="mt-4 text-4xl font-extrabold tracking-tight text-zinc-900">
           404
@@ -18,13 +18,13 @@ export default function NotFound() {
         <div className="mt-6 flex flex-col gap-2">
           <Link
             href="/listings"
-            className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+            className="btn btn-primary"
           >
             Browse ads
           </Link>
           <Link
             href="/"
-            className="rounded-full border border-zinc-300 px-5 py-2.5 text-sm font-semibold text-zinc-700 hover:border-emerald-600 hover:text-emerald-700"
+            className="btn btn-ghost"
           >
             Back to home
           </Link>

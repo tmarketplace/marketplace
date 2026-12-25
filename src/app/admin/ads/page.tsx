@@ -116,7 +116,7 @@ export default function AdminAdsPage() {
       <PageHeader title="All ads">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>
@@ -130,7 +130,7 @@ export default function AdminAdsPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search title, owner or city…"
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:w-72"
+          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-brand focus:outline-none sm:w-72"
         />
         <div className="flex flex-wrap gap-1.5">
           {STATUS_FILTERS.map((f) => (
@@ -139,7 +139,7 @@ export default function AdminAdsPage() {
               onClick={() => setStatusFilter(f.id)}
               className={`rounded-full border px-3 py-1 text-xs font-medium ${
                 statusFilter === f.id
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                  ? "border-brand bg-brand-soft text-brand-dark"
                   : "border-zinc-300 text-zinc-600 hover:border-zinc-400"
               }`}
             >

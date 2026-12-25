@@ -1,6 +1,10 @@
 # Stage 7 — Website Redesign (Design Doc)
 
-**Status:** awaiting approval before any code is written.
+> **Status (25 Dec 2026):** ✅ Code complete — typecheck, `next build` and local
+> HTTP checks pass. ⏳ **Not yet deployed:** `netlify.cmd deploy --prod` failed
+> with a network `fetch failed` error (extensions lookup / blobs upload). Retry
+> the deploy once connectivity to Netlify is back. Nothing from this stage is
+> live yet — the site still serves the Phase 3 build.
 
 ## Current state
 - Plain white/zinc UI, Geist font, emerald accent (`Header`, `Footer`, `globals.css`).
@@ -56,3 +60,23 @@
 
 ## Risk
 Low — presentational only. Existing 50/50 tests unaffected; 2 pre-existing my-ads lint errors left untouched.
+
+## Progress (25 Dec 2026)
+- [x] **A. Foundation** — `globals.css` tokens + `.btn` / `.btn-primary` / `.btn-ghost` / `.card` / `.field` / `.field-lg` / `.chip` / `.hero-wash` / `.pb-safe-bar` / `.no-scrollbar`; broken auto-dark removed; Geist font fixed.
+- [x] **B. Public pages**
+  - Header (done in checkpoint `9270628`) — sticky, avatar/nav, mobile menu.
+  - Footer (done in checkpoint `9270628`) — richer links + safety blurb.
+  - Homepage — `hero-wash` hero with location hint + search, icon category cards, latest ads, "How Tonlists works" strip, trust/safety strip.
+  - `/listings` — desktop filter sidebar, collapsible mobile filter sheet, pill category chips, active-filter chips with one-tap remove, NGN min/max labels, improved empty state + skeletons.
+  - Listing detail — bigger gallery with photo counter, state + condition badges, seller card (initials avatar, name, ✓ Verified, member since, active ads), safety tips box, sticky mobile contact bar with Chat button.
+- [x] **C. User area**
+  - Post flow — 4-step stepper (Details → Photos → Location → Review) with per-step validation, larger inputs, live preview card (desktop sidebar + mobile on Review).
+  - Edit ad — larger `.field-lg` inputs (same form logic untouched).
+  - My ads — stats cards, status tabs (All / Active / In review / Sold / Removed) with counts, responsive card rows (Edit / Mark sold·Relist / Delete).
+  - Chat — cleaner inbox cards, refined bubbles, tighter mobile thread layout.
+- [x] **D. Business profiles (lightweight)** — seller profile section on listing detail, no new tables.
+- [x] **E. Admin** — token pass only (emerald classes → `brand*` tokens, shared `.card`), behaviour untouched.
+- [x] Auth pages + 404 given the same card/field/button tokens.
+- [x] Typecheck + `next build` clean; no new lint errors (pre-existing my-ads / UnreadBadge errors only); local `next start` checks returned 200 on `/`, `/listings` (incl. filters), `/listings/[id]`, `/post`, `/my-ads`, `/chat`, `/login`.
+- [ ] **Deploy** — blocked by Netlify CLI network failure (`fetch failed` fetching site extensions / uploading blobs). Retry `netlify.cmd deploy --prod` when the network is stable.
+- [ ] Verify live on https://tonlists.netlify.app after deploy.

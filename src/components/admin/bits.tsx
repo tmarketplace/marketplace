@@ -12,7 +12,7 @@ import { AD_BADGE, AD_LABEL, type AdminAd } from "@/lib/admin";
 
 export function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-3 text-center shadow-sm">
+    <div className="card p-3 text-center">
       <p className="text-xl font-bold text-zinc-900">{value}</p>
       <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
         {label}
@@ -89,7 +89,7 @@ export function AdRow({
 }) {
   const cover = listingCoverImage(ad);
   return (
-    <li className="flex gap-4 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm">
+    <li className="card flex gap-4 p-3">
       <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100">
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -103,7 +103,7 @@ export function AdRow({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/listings/${ad.id}`}
-            className="truncate text-sm font-medium hover:text-emerald-700"
+            className="truncate text-sm font-medium hover:text-brand-dark"
           >
             {ad.title}
           </Link>
@@ -115,7 +115,7 @@ export function AdRow({
             {AD_LABEL[ad.status] ?? ad.status}
           </span>
         </div>
-        <p className="mt-0.5 text-sm font-semibold text-emerald-700">
+        <p className="mt-0.5 text-sm font-semibold text-brand-dark">
           {formatPrice(ad.price)}
         </p>
         <p className="text-xs text-zinc-500">
@@ -154,7 +154,7 @@ export function ApproveButton({
     <button
       onClick={onClick}
       disabled={busy}
-      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+      className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
     >
       {busy ? "…" : "Approve"}
     </button>
@@ -194,7 +194,7 @@ export function GhostButton({
     <button
       onClick={onClick}
       disabled={busy}
-      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-emerald-600 disabled:opacity-50"
+      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-brand disabled:opacity-50"
     >
       {children}
     </button>

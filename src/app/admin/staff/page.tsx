@@ -26,7 +26,7 @@ import { supabase } from "@/lib/supabase";
 import { timeAgo } from "@/lib/listings";
 
 const STATUS_BADGE: Record<string, string> = {
-  active: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+  active: "border border-brand/30 bg-brand-soft text-brand-dark",
   suspended: "border border-red-200 bg-red-50 text-red-700",
 };
 
@@ -106,7 +106,7 @@ export default function StaffPage() {
       <PageHeader title="Staff & roles">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>
@@ -139,12 +139,12 @@ export default function StaffPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="their@email.com"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:w-72"
+            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-brand focus:outline-none sm:w-72"
           />
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as StaffRole)}
-            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-brand focus:outline-none"
           >
             {GRANTABLE_ROLES.map((r) => (
               <option key={r} value={r}>
@@ -155,7 +155,7 @@ export default function StaffPage() {
           <button
             type="submit"
             disabled={busy || !email.trim()}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
           >
             {busy ? "…" : "Add"}
           </button>
@@ -218,7 +218,7 @@ export default function StaffPage() {
                           "Role updated.",
                         )
                       }
-                      className="rounded-lg border border-zinc-300 px-2 py-1.5 text-xs focus:border-emerald-600 focus:outline-none disabled:opacity-50"
+                      className="rounded-lg border border-zinc-300 px-2 py-1.5 text-xs focus:border-brand focus:outline-none disabled:opacity-50"
                     >
                       {[s.role, ...GRANTABLE_ROLES.filter((r) => r !== s.role)]
                         .filter((r, i, arr) => arr.indexOf(r) === i)

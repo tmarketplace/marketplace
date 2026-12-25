@@ -13,6 +13,7 @@ import {
   type CatalogCategory,
 } from "@/lib/catalog";
 import { imageHash, watermarkImage } from "@/lib/images";
+import { formatPrice } from "@/lib/listings";
 
 const MAX_PHOTOS = 8;
 const MIN_PHOTOS = 2;
@@ -23,6 +24,13 @@ type PhotoItem = {
   hash: string; // "" = could not hash → duplicate check skipped
   preview: string;
 };
+
+const STEPS = [
+  { label: "Details" },
+  { label: "Photos" },
+  { label: "Location" },
+  { label: "Review" },
+] as const;
 
 /** "Lagos State" / "Federal Capital Territory" → our dropdown values. */
 function matchState(raw: unknown, states: string[]): string | undefined {
@@ -35,6 +43,79 @@ function matchState(raw: unknown, states: string[]): string | undefined {
     const t = s.toLowerCase().replace(/\s*\(.*\)$/, "");
     return t === r || r.includes(t) || t.includes(r);
   });
+}
+
+function PreviewCard({
+  title,
+  price,
+  condition,
+  purpose,
+  image,
+  location,
+}: {
+  title: string;
+  price: string;
+  condition: "" | "new" | "used";
+  purpose: "" | "sale" | "rent";
+  image: string | null;
+  location: string;
+}) {
+  const parsed = Number(price);
+  const priceLabel =
+    price.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
+      ? formatPrice(parsed)
+      : "₦0";
+
+  const badgeText =
+    condition === "new"
+      ? "New"
+      : condition === "used"
+        ? "Used"
+        : purpose === "rent"
+          ? "For Rent"
+          : purpose === "sale"
+            ? "For Sale"
+            : null;
+  const badgeClass =
+    condition === "used"
+      ? "bg-zinc-900/80 text-white"
+      : purpose === "rent"
+        ? "bg-amber-500 text-white"
+        : "bg-emerald-600 text-white";
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md">
+      <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-zinc-100">
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={image} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <span className="text-3xl">🏷️</span>
+        )}
+        {badgeText && (
+          <span
+            className={`absolute left-2 top-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${badgeClass}`}
+          >
+            {badgeText}
+          </span>
+        )}
+      </div>
+      <div className="p-3">
+        <p className="text-base font-semibold text-emerald-700">
+          {priceLabel}
+          {purpose === "rent" && (
+            <span className="text-xs font-medium text-zinc-500"> /yr</span>
+          )}
+        </p>
+        <p className="mt-1 line-clamp-2 text-sm font-medium text-zinc-900">
+          {title.trim() || "Your ad title will appear here"}
+        </p>
+        <p className="mt-2 text-xs text-zinc-500">
+          {location ? `${location} · ` : ""}Just now
+        </p>
+      </div>
+    </div>
+  );
 }
 
 export default function PostPage() {
@@ -57,6 +138,7 @@ export default function PostPage() {
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locMsg, setLocMsg] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
 
   // Catalog (categories + states) from the database, with the original
   // hardcoded lists as fallback until migration 0012 has run.
@@ -237,6 +319,78 @@ export default function PostPage() {
     setNotice(null);
   }
 
+  function validateStep(s: number): string | null {
+    if (s === 0) {
+      const parsedPrice = Number(price);
+      if (title.trim().length < 3) {
+        return "Title must be at least 3 characters.";
+      }
+      if (price.trim() === "" || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        return "Please enter a valid price.";
+      }
+      if (needsCondition && !condition) {
+        return "Please choose whether the item is new or used.";
+      }
+      if (isRealEstate && !propertyType) {
+        return "Please choose the property type (apartment, duplex, land…).";
+      }
+      if (isRealEstate && !purpose) {
+        return "Please choose For Sale or For Rent.";
+      }
+      if (needsBedrooms && !bedrooms) {
+        return "Please choose the number of bedrooms.";
+      }
+      if (!description.trim()) {
+        return "Please add a description.";
+      }
+      return null;
+    }
+    if (s === 1) {
+      if (photos.length < MIN_PHOTOS) {
+        return `Please upload at least ${MIN_PHOTOS} photos.`;
+      }
+      return null;
+    }
+    if (s === 2) {
+      if (!state) return "Please choose your state.";
+      if (!city.trim()) return "Please enter your city / town.";
+      return null;
+    }
+    return null;
+  }
+
+  function scrollTop() {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function goNext() {
+    setError(null);
+    setNotice(null);
+    const msg = validateStep(step);
+    if (msg) {
+      setError(msg);
+      return;
+    }
+    setStep((v) => Math.min(STEPS.length - 1, v + 1));
+    scrollTop();
+  }
+
+  function goBack() {
+    setError(null);
+    setNotice(null);
+    setStep((v) => Math.max(0, v - 1));
+    scrollTop();
+  }
+
+  function goToStep(target: number) {
+    setError(null);
+    setNotice(null);
+    setStep(target);
+    scrollTop();
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
@@ -376,245 +530,573 @@ export default function PostPage() {
     );
   }
 
+  const locationPreview = city.trim() && state ? `${city.trim()}, ${state}` : state || city.trim();
+  const previewImage = photos[0]?.preview ?? null;
+
+  function summaryPrice(): string {
+    const parsed = Number(price);
+    if (price.trim() === "" || !Number.isFinite(parsed) || parsed < 0) return "—";
+    return `${formatPrice(parsed)}${purpose === "rent" ? " /year" : ""}`;
+  }
+
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-bold">Post an ad — free</h1>
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-10">
+      <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+        Post an ad — free
+      </h1>
       <p className="mt-1 text-sm text-zinc-600">
         Fill in the details. Every ad is reviewed before it goes live.
       </p>
 
-      {error && (
-        <div className="mt-4 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div className="mt-4 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
-          {notice}
-        </div>
-      )}
-
-      <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
-        <label className="text-sm font-medium">
-          Title *
-          <input
-            type="text"
-            required
-            maxLength={100}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. iPhone 13 — 128GB, excellent condition"
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-          />
-        </label>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium">
-            Price (₦) *
-            <input
-              type="number"
-              required
-              min={0}
-              step="1"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder="0 for free"
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-            />
-          </label>
-          <label className="text-sm font-medium">
-            Category *
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        {needsCondition && (
-          <label className="text-sm font-medium">
-            Condition *
-            <select
-              value={condition}
-              onChange={(e) => setCondition(e.target.value as "" | "new" | "used")}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
-            >
-              <option value="">Choose…</option>
-              <option value="new">New</option>
-              <option value="used">Used</option>
-            </select>
-          </label>
-        )}
-
-        {/* Real Estate: property-specific fields (instead of New/Used) */}
-        {isRealEstate && (
-          <div className="grid gap-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:grid-cols-3">
-            <label className="text-sm font-medium">
-              Property type *
-              <select
-                value={propertyType}
-                onChange={(e) => setPropertyType(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+      {/* Stepper */}
+      <ol className="mt-6 flex items-center gap-1 sm:gap-2">
+        {STEPS.map((s, i) => {
+          const done = i < step;
+          const active = i === step;
+          return (
+            <li key={s.label} className="flex flex-1 items-center gap-1 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (done) goToStep(i);
+                }}
+                disabled={!done}
+                aria-current={active ? "step" : undefined}
+                className={`flex items-center gap-2 ${done ? "cursor-pointer" : "cursor-default"}`}
               >
-                <option value="">Choose…</option>
-                {PROPERTY_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="text-sm font-medium">
-              Purpose *
-              <select
-                value={purpose}
-                onChange={(e) => setPurpose(e.target.value as "" | "sale" | "rent")}
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
-              >
-                <option value="">Choose…</option>
-                <option value="sale">For Sale</option>
-                <option value="rent">For Rent / Lease</option>
-              </select>
-            </label>
-
-            {propertyType !== "Land" && (
-              <label className="text-sm font-medium">
-                Bedrooms *
-                <select
-                  value={bedrooms}
-                  onChange={(e) => setBedrooms(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
+                    active
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : done
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-zinc-200/80 text-zinc-500"
+                  }`}
                 >
-                  <option value="">Choose…</option>
-                  {BEDROOM_OPTIONS.map((b) => (
-                    <option key={b.value} value={b.value}>
-                      {b.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-        )}
-
-        {/* Location: state (auto-detected) + city, no zip code */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium">
-            State *
-            <select
-              required
-              value={state}
-              onChange={(e) => {
-                stateTouched.current = true;
-                setState(e.target.value);
-              }}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
-            >
-              <option value="">Choose state…</option>
-              {states.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            <span className="mt-1 block text-xs font-normal text-zinc-500">
-              {locating
-                ? "📍 Detecting your location…"
-                : locMsg ?? "📍 We try to detect your state automatically."}
-            </span>
-          </label>
-          <label className="text-sm font-medium">
-            City / Town *
-            <input
-              type="text"
-              required
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              maxLength={60}
-              placeholder="e.g. Ikeja"
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-            />
-          </label>
-        </div>
-
-        <label className="text-sm font-medium">
-          Description *
-          <textarea
-            rows={5}
-            required
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe your item: condition, reason for selling, anything a buyer should know…"
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
-          />
-        </label>
-
-        <div>
-          <p className="text-sm font-medium">
-            Photos *{" "}
-            <span className="font-normal text-zinc-500">
-              (at least {MIN_PHOTOS}, up to {MAX_PHOTOS})
-            </span>
-          </p>
-          <p className="mt-0.5 text-xs text-zinc-500">
-            First photo = cover. Every photo is watermarked with{" "}
-            <strong>Tonlists</strong>, and any picture uploaded before — by you
-            or anyone else — is rejected.
-          </p>
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            disabled={photos.length >= MAX_PHOTOS}
-            onChange={onPhotosChange}
-            className="mt-2 block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-zinc-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-zinc-800 hover:file:bg-zinc-200 disabled:opacity-50"
-          />
-        </div>
-
-        {photos.length > 0 && (
-          <ul className="flex flex-wrap gap-3">
-            {photos.map((photo, i) => (
-              <li key={i} className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photo.preview}
-                  alt={`Photo ${i + 1}`}
-                  className="h-24 w-24 rounded-lg border border-zinc-200 object-cover"
+                  {done ? "✓" : i + 1}
+                </span>
+                <span
+                  className={`hidden text-xs font-semibold sm:inline sm:text-sm ${
+                    active
+                      ? "text-zinc-900"
+                      : done
+                        ? "text-emerald-700"
+                        : "text-zinc-400"
+                  }`}
+                >
+                  {s.label}
+                </span>
+              </button>
+              {i < STEPS.length - 1 && (
+                <span
+                  className={`h-px flex-1 ${done ? "bg-emerald-300" : "bg-zinc-200"}`}
                 />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-2 text-xs font-medium text-zinc-500 sm:hidden">
+        Step {step + 1} of {STEPS.length} — {STEPS[step].label}
+      </p>
+
+      {/* Live preview (desktop sidebar) */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div>
+          {error && (
+            <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              {notice}
+            </div>
+          )}
+
+          <form onSubmit={onSubmit} className="card p-5 sm:p-6">
+            {/* Step 1 — Details */}
+            {step === 0 && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-lg font-bold">Item details</h2>
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    What are you selling? Clear titles and honest descriptions
+                    sell faster.
+                  </p>
+                </div>
+
+                <label className="text-sm font-semibold text-zinc-800">
+                  Title *
+                  <input
+                    type="text"
+                    required
+                    maxLength={100}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. iPhone 13 — 128GB, excellent condition"
+                    className="field field-lg mt-1.5 font-normal"
+                  />
+                </label>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-semibold text-zinc-800">
+                    Price (₦) *
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      step="1"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      placeholder="0 for free"
+                      className="field field-lg mt-1.5 font-normal"
+                    />
+                  </label>
+                  <label className="text-sm font-semibold text-zinc-800">
+                    Category *
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="field field-lg mt-1.5 font-normal"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {needsCondition && (
+                  <label className="text-sm font-semibold text-zinc-800">
+                    Condition *
+                    <select
+                      value={condition}
+                      onChange={(e) =>
+                        setCondition(e.target.value as "" | "new" | "used")
+                      }
+                      className="field field-lg mt-1.5 font-normal"
+                    >
+                      <option value="">Choose…</option>
+                      <option value="new">New</option>
+                      <option value="used">Used</option>
+                    </select>
+                  </label>
+                )}
+
+                {/* Real Estate: property-specific fields (instead of New/Used) */}
+                {isRealEstate && (
+                  <div className="grid gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 sm:grid-cols-3">
+                    <label className="text-sm font-semibold text-zinc-800">
+                      Property type *
+                      <select
+                        value={propertyType}
+                        onChange={(e) => setPropertyType(e.target.value)}
+                        className="field field-lg mt-1.5 font-normal"
+                      >
+                        <option value="">Choose…</option>
+                        {PROPERTY_TYPES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="text-sm font-semibold text-zinc-800">
+                      Purpose *
+                      <select
+                        value={purpose}
+                        onChange={(e) =>
+                          setPurpose(e.target.value as "" | "sale" | "rent")
+                        }
+                        className="field field-lg mt-1.5 font-normal"
+                      >
+                        <option value="">Choose…</option>
+                        <option value="sale">For Sale</option>
+                        <option value="rent">For Rent / Lease</option>
+                      </select>
+                    </label>
+
+                    {propertyType !== "Land" && (
+                      <label className="text-sm font-semibold text-zinc-800">
+                        Bedrooms *
+                        <select
+                          value={bedrooms}
+                          onChange={(e) => setBedrooms(e.target.value)}
+                          className="field field-lg mt-1.5 font-normal"
+                        >
+                          <option value="">Choose…</option>
+                          {BEDROOM_OPTIONS.map((b) => (
+                            <option key={b.value} value={b.value}>
+                              {b.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                <label className="text-sm font-semibold text-zinc-800">
+                  Description *
+                  <textarea
+                    rows={5}
+                    required
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Describe your item: condition, reason for selling, anything a buyer should know…"
+                    className="field field-lg mt-1.5 font-normal"
+                  />
+                </label>
+              </div>
+            )}
+
+            {/* Step 2 — Photos */}
+            {step === 1 && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-lg font-bold">Add photos</h2>
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    Upload at least {MIN_PHOTOS} photos, up to {MAX_PHOTOS}.
+                    The first photo is your cover image.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-5 text-center">
+                  <p className="text-3xl" aria-hidden>
+                    📷
+                  </p>
+                  <p className="mt-2 text-sm font-medium text-zinc-800">
+                    {photos.length} of {MAX_PHOTOS} photos added
+                  </p>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={photos.length >= MAX_PHOTOS}
+                    onChange={onPhotosChange}
+                    className="mt-3 block w-full cursor-pointer text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-emerald-800 hover:file:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                    First photo = cover. Every photo is watermarked with{" "}
+                    <strong>Tonlists</strong>, and any picture uploaded before —
+                    by you or anyone else — is rejected. Max {MAX_PHOTO_MB}MB
+                    each, JPG or PNG.
+                  </p>
+                </div>
+
+                {photos.length > 0 && (
+                  <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                    {photos.map((photo, i) => (
+                      <li key={i} className="relative">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={photo.preview}
+                          alt={`Photo ${i + 1}`}
+                          className="aspect-square w-full rounded-xl border border-zinc-200 object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removePhoto(i)}
+                          aria-label={`Remove photo ${i + 1}`}
+                          className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-800 text-xs text-white shadow hover:bg-red-600"
+                        >
+                          ✕
+                        </button>
+                        {i === 0 && (
+                          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow">
+                            Cover
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* Step 3 — Location */}
+            {step === 2 && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-lg font-bold">Where is it?</h2>
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    Buyers search by state and city, so pick the closest match.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-semibold text-zinc-800">
+                    State *
+                    <select
+                      required
+                      value={state}
+                      onChange={(e) => {
+                        stateTouched.current = true;
+                        setState(e.target.value);
+                      }}
+                      className="field field-lg mt-1.5 font-normal"
+                    >
+                      <option value="">Choose state…</option>
+                      {states.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block text-xs font-normal text-zinc-500">
+                      {locating
+                        ? "📍 Detecting your location…"
+                        : locMsg ?? "📍 We try to detect your state automatically."}
+                    </span>
+                  </label>
+                  <label className="text-sm font-semibold text-zinc-800">
+                    City / Town *
+                    <input
+                      type="text"
+                      required
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      maxLength={60}
+                      placeholder="e.g. Ikeja"
+                      className="field field-lg mt-1.5 font-normal"
+                    />
+                  </label>
+                </div>
+
+                <p className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs leading-relaxed text-emerald-900">
+                  🔒 Your exact address is never shown publicly — buyers only
+                  see your city and state, and you arrange the meeting place
+                  with them in chat.
+                </p>
+              </div>
+            )}
+
+            {/* Step 4 — Review */}
+            {step === 3 && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="text-lg font-bold">Review &amp; publish</h2>
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    Check everything looks right. You can edit any section
+                    before publishing.
+                  </p>
+                </div>
+
+                <dl className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200">
+                  <div className="flex items-start justify-between gap-3 p-3.5">
+                    <div className="min-w-0">
+                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                        Title
+                      </dt>
+                      <dd className="mt-0.5 break-words text-sm font-medium text-zinc-900">
+                        {title.trim() || "—"}
+                      </dd>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(0)}
+                      className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                  <div className="flex items-start justify-between gap-3 p-3.5">
+                    <div className="min-w-0">
+                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                        Price
+                      </dt>
+                      <dd className="mt-0.5 text-sm font-semibold text-emerald-700">
+                        {summaryPrice()}
+                      </dd>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(0)}
+                      className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                  <div className="flex items-start justify-between gap-3 p-3.5">
+                    <div className="min-w-0">
+                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                        Category &amp; details
+                      </dt>
+                      <dd className="mt-0.5 text-sm text-zinc-900">
+                        {category}
+                        {needsCondition && condition
+                          ? ` · ${condition === "new" ? "New" : "Used"}`
+                          : ""}
+                        {isRealEstate
+                          ? [
+                              propertyType,
+                              purpose === "sale"
+                                ? "For Sale"
+                                : purpose === "rent"
+                                  ? "For Rent"
+                                  : "",
+                              needsBedrooms && bedrooms
+                                ? bedrooms === "0"
+                                  ? "Self-contain"
+                                  : `${bedrooms} bedroom${Number(bedrooms) > 1 ? "s" : ""}`
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .map((s) => ` · ${s}`)
+                              .join("")
+                          : ""}
+                      </dd>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(0)}
+                      className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                  <div className="flex items-start justify-between gap-3 p-3.5">
+                    <div className="min-w-0">
+                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                        Photos
+                      </dt>
+                      <dd className="mt-1 flex flex-wrap gap-1.5">
+                        {photos.map((photo, i) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            key={i}
+                            src={photo.preview}
+                            alt=""
+                            className="h-12 w-12 rounded-lg border border-zinc-200 object-cover"
+                          />
+                        ))}
+                        <span className="self-center text-xs text-zinc-500">
+                          {photos.length} photo{photos.length === 1 ? "" : "s"}
+                        </span>
+                      </dd>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(1)}
+                      className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                  <div className="flex items-start justify-between gap-3 p-3.5">
+                    <div className="min-w-0">
+                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                        Location
+                      </dt>
+                      <dd className="mt-0.5 text-sm text-zinc-900">
+                        {locationPreview || "—"}
+                      </dd>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(2)}
+                      className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                </dl>
+
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                    Description
+                  </p>
+                  <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-sm text-zinc-700">
+                    {description.trim() || "—"}
+                  </p>
+                </div>
+
+                {/* Mobile live preview on the review step */}
+                <div className="lg:hidden">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                    Live preview
+                  </p>
+                  <PreviewCard
+                    title={title}
+                    price={price}
+                    condition={needsCondition ? condition : ""}
+                    purpose={isRealEstate ? purpose : ""}
+                    image={previewImage}
+                    location={locationPreview}
+                  />
+                </div>
+
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  ⏳ Every ad is reviewed by our team before it appears
+                  publicly. You&apos;ll find it under{" "}
+                  <strong>My ads</strong> while it waits.
+                </p>
+              </div>
+            )}
+
+            {/* Navigation */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-5">
+              {step > 0 ? (
                 <button
                   type="button"
-                  onClick={() => removePhoto(i)}
-                  aria-label={`Remove photo ${i + 1}`}
-                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-800 text-xs text-white hover:bg-red-600"
+                  onClick={goBack}
+                  disabled={busy}
+                  className="btn btn-ghost py-2.5"
                 >
-                  ✕
+                  ← Back
                 </button>
-                {i === 0 && (
-                  <span className="absolute bottom-1 left-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                    Cover
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+              ) : (
+                <span />
+              )}
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-        >
-          {busy ? "Publishing…" : "Publish ad — free"}
-        </button>
-      </form>
+              {step < STEPS.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  className="btn btn-primary px-6"
+                >
+                  Continue →
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="btn btn-primary px-6 disabled:opacity-60"
+                >
+                  {busy ? "Publishing…" : "Publish ad — free"}
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+
+        {/* Desktop live preview */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-20">
+            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              Live preview
+            </p>
+            <div className="mt-2">
+              <PreviewCard
+                title={title}
+                price={price}
+                condition={needsCondition ? condition : ""}
+                purpose={isRealEstate ? purpose : ""}
+                image={previewImage}
+                location={locationPreview}
+              />
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+              This is how buyers will see your ad in search results. It updates
+              as you type.
+            </p>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

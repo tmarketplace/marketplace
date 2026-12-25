@@ -115,7 +115,7 @@ export default function AdminDashboardPage() {
       <PageHeader title="Dashboard">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>
@@ -151,7 +151,7 @@ export default function AdminDashboardPage() {
           <Link
             key={l.href}
             href={l.href}
-            className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-emerald-400"
+            className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-brand"
           >
             <p className="text-sm font-semibold text-zinc-900">{l.label}</p>
             <p className="mt-1 text-xs text-zinc-500">{l.description}</p>
@@ -188,7 +188,7 @@ export default function AdminDashboardPage() {
           )}
           <Link
             href="/admin/audit"
-            className="mt-3 inline-block text-sm font-medium text-emerald-700 hover:underline"
+            className="mt-3 inline-block text-sm font-medium text-brand-dark hover:underline"
           >
             View full audit log →
           </Link>

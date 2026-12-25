@@ -87,7 +87,7 @@ export default function AuditPage() {
       <PageHeader title="Audit log">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>
@@ -112,7 +112,7 @@ export default function AuditPage() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Filter by person, action or target…"
-        className="mt-4 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:w-80"
+        className="mt-4 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-brand focus:outline-none sm:w-80"
       />
 
       {visible.length === 0 && !setup10 && (

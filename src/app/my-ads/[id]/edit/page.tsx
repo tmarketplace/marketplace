@@ -484,7 +484,7 @@ function EditAdContent() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. iPhone 13 — 128GB, excellent condition"
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+            className="field field-lg mt-1"
           />
         </label>
 
@@ -499,7 +499,7 @@ function EditAdContent() {
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder="0 for free"
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+              className="field field-lg mt-1"
             />
           </label>
           <label className="text-sm font-medium">
@@ -507,7 +507,7 @@ function EditAdContent() {
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
+              className="field field-lg mt-1"
             >
               {/* The ad's own category stays selectable even if it was
                   deactivated or removed from the public list. */}
@@ -529,7 +529,7 @@ function EditAdContent() {
             <select
               value={condition}
               onChange={(e) => setCondition(e.target.value as "" | "new" | "used")}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
+              className="field field-lg mt-1"
             >
               <option value="">Choose…</option>
               <option value="new">New</option>
@@ -546,7 +546,7 @@ function EditAdContent() {
               <select
                 value={propertyType}
                 onChange={(e) => setPropertyType(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+                className="field field-lg mt-1"
               >
                 <option value="">Choose…</option>
                 {PROPERTY_TYPES.map((t) => (
@@ -562,7 +562,7 @@ function EditAdContent() {
               <select
                 value={purpose}
                 onChange={(e) => setPurpose(e.target.value as "" | "sale" | "rent")}
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+                className="field field-lg mt-1"
               >
                 <option value="">Choose…</option>
                 <option value="sale">For Sale</option>
@@ -576,7 +576,7 @@ function EditAdContent() {
                 <select
                   value={bedrooms}
                   onChange={(e) => setBedrooms(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm bg-white outline-none focus:border-emerald-600"
+                  className="field field-lg mt-1"
                 >
                   <option value="">Choose…</option>
                   {BEDROOM_OPTIONS.map((b) => (
@@ -598,7 +598,7 @@ function EditAdContent() {
               required
               value={state}
               onChange={(e) => setState(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600 bg-white"
+              className="field field-lg mt-1"
             >
               <option value="">Choose state…</option>
               {states.map((s) => (
@@ -617,7 +617,7 @@ function EditAdContent() {
               onChange={(e) => setCity(e.target.value)}
               maxLength={60}
               placeholder="e.g. Ikeja"
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+              className="field field-lg mt-1"
             />
           </label>
         </div>
@@ -630,7 +630,7 @@ function EditAdContent() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Describe your item: condition, reason for selling, anything a buyer should know…"
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+            className="field field-lg mt-1"
           />
         </label>
 

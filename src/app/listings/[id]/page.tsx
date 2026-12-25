@@ -74,23 +74,60 @@ async function ListingContent({
 
   if (error || !listing) notFound();
 
-  // Seller identity for the "Sold by" line — profiles are publicly
-  // readable, and `verified` is set only by staff (0011_user_admin.sql).
+  // Seller identity for the lightweight seller profile card — profiles are
+  // publicly readable, and `verified` is set only by staff (0011_user_admin.sql).
   const { data: seller } = await supabase
     .from("profiles")
-    .select("full_name, verified")
+    .select("full_name, verified, created_at")
     .eq("id", listing.user_id)
     .maybeSingle();
+
+  const { count: activeListings } = await supabase
+    .from("listings")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", listing.user_id)
+    .eq("status", "active");
 
   const images = listingImages(listing);
   const conditionBadge =
     listing.condition === "new" ? "New" : listing.condition === "used" ? "Used" : null;
   const specs = propertySpecs(listing);
 
+  const sellerName = seller?.full_name || "Tonlists member";
+  const initials =
+    sellerName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w: string) => w[0]?.toUpperCase() ?? "")
+      .join("") || "T";
+  const memberSince = seller?.created_at
+    ? new Date(seller.created_at).toLocaleDateString("en-GB", {
+        month: "short",
+        year: "numeric",
+      })
+    : null;
+  const locationParts =
+    listing.location
+      ?.split(",")
+      .map((s: string) => s.trim())
+      .filter(Boolean) ?? [];
+  const stateLabel =
+    locationParts.length > 1 ? locationParts[locationParts.length - 1] : null;
+
+  const priceBlock = (
+    <>
+      {formatPrice(listing.price)}
+      {listing.purpose === "rent" && (
+        <span className="text-base font-medium text-zinc-500"> /year</span>
+      )}
+    </>
+  );
+
   return (
     <>
       {listing.status !== "active" && (
-        <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           {listing.status === "pending" &&
             "⏳ This ad is waiting for review — it's hidden from search and listings until approved."}
           {listing.status === "removed" &&
@@ -98,24 +135,32 @@ async function ListingContent({
           {listing.status === "sold" && "This ad is marked as sold."}
         </div>
       )}
-      <div className="grid gap-6 md:grid-cols-2">
+
+      <div className="grid gap-8 md:grid-cols-2">
         <ImageGallery images={images} alt={listing.title} />
 
         <div>
-          <span className="inline-block rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700">
-            {listing.category}
-          </span>
-          {conditionBadge && (
-            <span
-              className={`ml-2 inline-block rounded-full border px-3 py-1 text-xs font-semibold ${
-                listing.condition === "new"
-                  ? "border-emerald-300 bg-emerald-100 text-emerald-800"
-                  : "border-zinc-300 bg-zinc-100 text-zinc-700"
-              }`}
-            >
-              {conditionBadge}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+              {listing.category}
             </span>
-          )}
+            {conditionBadge && (
+              <span
+                className={`inline-block rounded-full border px-3 py-1 text-xs font-semibold ${
+                  listing.condition === "new"
+                    ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+                    : "border-zinc-300 bg-zinc-100 text-zinc-700"
+                }`}
+              >
+                {conditionBadge}
+              </span>
+            )}
+            {stateLabel && (
+              <span className="inline-block rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-600">
+                📍 {stateLabel}
+              </span>
+            )}
+          </div>
 
           {specs.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
@@ -130,33 +175,63 @@ async function ListingContent({
             </div>
           )}
 
-          <h1 className="mt-3 text-2xl font-bold">{listing.title}</h1>
-          <p className="mt-2 text-3xl font-bold text-emerald-700">
-            {formatPrice(listing.price)}
-            {listing.purpose === "rent" && (
-              <span className="text-base font-medium text-zinc-500"> /year</span>
-            )}
+          <h1 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            {listing.title}
+          </h1>
+          <p className="mt-3 text-3xl font-extrabold tracking-tight text-emerald-700 sm:text-4xl">
+            {priceBlock}
           </p>
-          <p className="mt-2 text-sm text-zinc-500">
-            {listing.location ? `${listing.location} · ` : ""}
-            Listed {timeAgo(listing.created_at)}
-          </p>
-
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zinc-600">
-            Sold by {seller?.full_name || "a Tonlists member"}
-            {seller?.verified && (
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                ✓ Verified
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-zinc-500">
+            {listing.location && (
+              <span className="inline-flex items-center gap-1">
+                <span aria-hidden>📍</span> {listing.location}
               </span>
             )}
+            {listing.location && <span aria-hidden>·</span>}
+            <span>Listed {timeAgo(listing.created_at)}</span>
           </p>
 
-          <ChatButton listing={listing} />
+          {/* Seller card (lightweight profile — avatar, name, member since, active ads) */}
+          <div className="card mt-5 flex items-center gap-3 p-3.5">
+            <div
+              aria-hidden
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-800"
+            >
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-zinc-900">
+                <span className="truncate">{sellerName}</span>
+                {seller?.verified && (
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                    ✓ Verified
+                  </span>
+                )}
+              </p>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {memberSince ? `Member since ${memberSince}` : "Tonlists seller"}
+                {typeof activeListings === "number" && activeListings > 0
+                  ? ` · ${activeListings} active ad${activeListings === 1 ? "" : "s"}`
+                  : ""}
+              </p>
+            </div>
+          </div>
 
-          <p className="mt-4 rounded-lg bg-zinc-50 border border-zinc-200 p-3 text-xs text-zinc-500">
-            Stay safe: meet in a public place, inspect items before paying, and
-            never send money in advance.
-          </p>
+          <div className="hidden md:block">
+            <ChatButton listing={listing} />
+          </div>
+
+          {/* Safety tips */}
+          <div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-900">
+              <span aria-hidden>🛡️</span> Safety tips
+            </p>
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-emerald-900/90">
+              <li>• Meet in a public place during the day.</li>
+              <li>• Inspect the item and test it before you pay.</li>
+              <li>• Never send money in advance or pay before meeting.</li>
+            </ul>
+          </div>
 
           <ReportButton listingId={listing.id} sellerId={listing.user_id} />
         </div>
@@ -192,11 +267,26 @@ async function ListingContent({
         }}
       />
 
-      <div className="mt-8">
-        <h2 className="text-lg font-semibold">Description</h2>
+      <div className="mt-8 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-bold">Description</h2>
         <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
           {listing.description || "No description provided."}
         </p>
+      </div>
+
+      {/* Sticky mobile contact bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 px-4 py-3 shadow-[0_-6px_20px_rgba(24,24,27,0.08)] backdrop-blur md:hidden">
+        <div className="mx-auto flex max-w-4xl items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-lg font-extrabold text-emerald-700">
+              {priceBlock}
+            </p>
+            <p className="truncate text-xs text-zinc-500">{listing.title}</p>
+          </div>
+          <div className="w-40 shrink-0">
+            <ChatButton listing={listing} compact />
+          </div>
+        </div>
       </div>
     </>
   );
@@ -204,12 +294,13 @@ async function ListingContent({
 
 function DetailFallback() {
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <div className="aspect-[4/3] animate-pulse rounded-xl bg-zinc-200" />
+    <div className="grid gap-8 md:grid-cols-2">
+      <div className="aspect-[4/3] animate-pulse rounded-2xl bg-zinc-200" />
       <div className="flex flex-col gap-3">
-        <div className="h-6 w-24 animate-pulse rounded bg-zinc-200" />
+        <div className="h-6 w-24 animate-pulse rounded-full bg-zinc-200" />
         <div className="h-8 w-3/4 animate-pulse rounded bg-zinc-200" />
         <div className="h-10 w-32 animate-pulse rounded bg-zinc-200" />
+        <div className="h-16 w-full animate-pulse rounded-2xl bg-zinc-200" />
         <div className="h-12 w-full animate-pulse rounded-full bg-zinc-200" />
       </div>
     </div>
@@ -220,10 +311,10 @@ export default async function ListingDetailPage(
   props: PageProps<"/listings/[id]">,
 ) {
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
+    <div className="pb-safe-bar mx-auto w-full max-w-4xl px-4 py-6 md:py-8">
       <Link
         href="/listings"
-        className="text-sm font-medium text-zinc-600 hover:text-zinc-900"
+        className="inline-flex items-center gap-1 text-sm font-medium text-zinc-600 hover:text-emerald-700"
       >
         ← Back to listings
       </Link>

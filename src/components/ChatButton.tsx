@@ -7,15 +7,26 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import type { Listing } from "@/lib/listings";
 
-export default function ChatButton({ listing }: { listing: Listing }) {
+export default function ChatButton({
+  listing,
+  compact = false,
+}: {
+  listing: Listing;
+  /** Smaller variant used inside the sticky mobile contact bar. */
+  compact?: boolean;
+}) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const pad = compact ? "px-4 py-2.5 text-sm" : "w-full px-5 py-3 text-sm";
+
   if (loading) {
     return (
-      <div className="h-12 w-full animate-pulse rounded-full bg-zinc-200" />
+      <div
+        className={`animate-pulse rounded-full bg-zinc-200 ${compact ? "h-10 w-full" : "h-12 w-full"}`}
+      />
     );
   }
 
@@ -24,9 +35,9 @@ export default function ChatButton({ listing }: { listing: Listing }) {
     return (
       <Link
         href="/signup"
-        className="block w-full rounded-full bg-emerald-600 px-5 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-700"
+        className={`block rounded-full bg-emerald-600 text-center font-semibold text-white hover:bg-emerald-700 ${pad}`}
       >
-        💬 Sign up to chat with seller
+        💬 Sign up to chat
       </Link>
     );
   }
@@ -34,7 +45,9 @@ export default function ChatButton({ listing }: { listing: Listing }) {
   // Own listing → no chat with yourself
   if (user.id === listing.user_id) {
     return (
-      <div className="rounded-full border border-zinc-200 bg-zinc-50 px-5 py-3 text-center text-sm font-medium text-zinc-500">
+      <div
+        className={`rounded-full border border-zinc-200 bg-zinc-50 text-center font-medium text-zinc-500 ${pad}`}
+      >
         This is your ad
       </div>
     );
@@ -79,16 +92,16 @@ export default function ChatButton({ listing }: { listing: Listing }) {
   }
 
   return (
-    <div>
+    <div className={compact ? "" : "mt-5"}>
       {error && (
-        <div className="mb-2 rounded-lg bg-red-50 border border-red-200 p-2 text-xs text-red-700">
+        <div className="mb-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
           {error}
         </div>
       )}
       <button
         onClick={startChat}
         disabled={busy}
-        className="w-full rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+        className={`rounded-full bg-emerald-600 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 ${pad}`}
       >
         {busy ? "Opening chat…" : "💬 Chat with seller"}
       </button>

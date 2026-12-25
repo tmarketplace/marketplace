@@ -84,7 +84,7 @@ export default function ModerationPage() {
       <PageHeader title="Moderation queue">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>
@@ -119,7 +119,7 @@ export default function ModerationPage() {
             )}
             <Link
               href={`/listings/${ad.id}`}
-              className="text-center text-[11px] font-medium text-zinc-400 hover:text-emerald-700"
+              className="text-center text-[11px] font-medium text-zinc-400 hover:text-brand-dark"
             >
               View ad
             </Link>

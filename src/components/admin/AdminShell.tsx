@@ -51,12 +51,12 @@ function CenterScreen({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-bold">Admin</h1>
-      <div className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-700">
+      <div className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4 text-sm text-zinc-700 shadow-sm">
         {children}
       </div>
       <Link
         href="/"
-        className="mt-4 inline-block text-sm font-medium text-emerald-700"
+        className="mt-4 inline-block text-sm font-medium text-brand-dark"
       >
         ← Back home
       </Link>
@@ -159,7 +159,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:flex-row">
         {/* Sidebar */}
         <aside className="shrink-0 md:w-56">
-          <div className="rounded-xl border border-zinc-200 bg-white p-3 shadow-sm">
+          <div className="card p-3 md:sticky md:top-20">
             <p className="px-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
               Tonlists control centre
             </p>
@@ -175,7 +175,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     href={item.href}
                     className={`rounded-lg px-3 py-2 text-sm font-medium ${
                       active
-                        ? "bg-emerald-50 text-emerald-700"
+                        ? "bg-brand-soft text-brand-dark"
                         : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
                     }`}
                   >
@@ -191,7 +191,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <p className="text-[11px] text-zinc-400">{roleLabel}</p>
               <Link
                 href="/"
-                className="mt-2 inline-block text-xs font-medium text-emerald-700 hover:underline"
+                className="mt-2 inline-block text-xs font-medium text-brand-dark hover:underline"
               >
                 ← Back to site
               </Link>

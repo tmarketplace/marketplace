@@ -195,7 +195,7 @@ export default function AdminUsersPage() {
       <PageHeader title="Users">
         <button
           onClick={load}
-          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-emerald-600"
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
         </button>
@@ -217,7 +217,7 @@ export default function AdminUsersPage() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search email, name or user ID…"
-        className="mt-4 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:w-80"
+        className="mt-4 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:border-brand focus:outline-none sm:w-80"
       />
 
       {visible.length === 0 && !setup11 && (
@@ -242,7 +242,7 @@ export default function AdminUsersPage() {
                   <p className="flex flex-wrap items-center gap-2 truncate text-sm font-semibold text-zinc-900">
                     {u.full_name || u.email || "unknown"}
                     {u.verified && (
-                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                      <span className="rounded-full border border-brand/30 bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand-dark">
                         ✓ Verified
                       </span>
                     )}
@@ -278,7 +278,7 @@ export default function AdminUsersPage() {
                   </span>
                   <button
                     onClick={() => toggleDetail(u)}
-                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-emerald-600"
+                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-brand"
                   >
                     {expanded ? "Hide details ▲" : "Ads & reports ▼"}
                   </button>
@@ -342,7 +342,7 @@ export default function AdminUsersPage() {
                         <DetailLine key={ad.id}>
                           <Link
                             href={`/listings/${ad.id}`}
-                            className="min-w-0 flex-1 truncate font-medium text-zinc-800 hover:text-emerald-700"
+                            className="min-w-0 flex-1 truncate font-medium text-zinc-800 hover:text-brand-dark"
                           >
                             {ad.title}
                           </Link>
@@ -353,7 +353,7 @@ export default function AdminUsersPage() {
                           >
                             {AD_LABEL[ad.status] ?? ad.status}
                           </span>
-                          <span className="font-medium text-emerald-700">
+                          <span className="font-medium text-brand-dark">
                             {formatPrice(ad.price)}
                           </span>
                           <span className="text-zinc-400">

@@ -49,19 +49,19 @@ export default function SignupPage() {
 
   return (
     <div className="flex flex-1 items-center justify-center bg-zinc-50 px-4 py-12">
-      <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold">Create your account</h1>
+      <div className="w-full max-w-sm card p-6">
+        <h1 className="text-2xl font-extrabold tracking-tight">Create your account</h1>
         <p className="mt-1 text-sm text-zinc-600">
           Free forever. Post ads and chat with buyers.
         </p>
 
         {notice && (
-          <div className="mt-4 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800">
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
             {notice}
           </div>
         )}
         {error && (
-          <div className="mt-4 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
@@ -74,7 +74,7 @@ export default function SignupPage() {
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+              className="field mt-1"
               placeholder="Your name"
             />
           </label>
@@ -85,7 +85,7 @@ export default function SignupPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+              className="field mt-1"
               placeholder="you@example.com"
             />
           </label>
@@ -96,14 +96,14 @@ export default function SignupPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+              className="field mt-1"
               placeholder="At least 6 characters"
             />
           </label>
           <button
             type="submit"
             disabled={busy}
-            className="mt-1 rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="btn btn-primary mt-1"
           >
             {busy ? "Creating account…" : "Sign up free"}
           </button>
