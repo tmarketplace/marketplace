@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import UnreadBadge from "@/components/UnreadBadge";
@@ -9,75 +10,115 @@ import UnreadBadge from "@/components/UnreadBadge";
 export default function Header() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const [open, setOpen] = useState(false);
 
   async function signOut() {
     await supabase.auth.signOut();
+    setOpen(false);
     router.push("/");
     router.refresh();
   }
 
+  const linkCls =
+    "text-sm font-medium text-zinc-600 hover:text-emerald-700 transition-colors";
+
   return (
-    <header className="bg-white border-b border-zinc-200 sticky top-0 z-10">
-      <div className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between gap-4">
-        <Link href="/" className="text-xl font-bold tracking-tight">
+    <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+        <Link href="/" className="text-xl font-extrabold tracking-tight">
           Tonlists<span className="text-emerald-600">.</span>
         </Link>
-        <nav className="flex items-center gap-3 text-sm font-medium">
-          <Link
-            href="/listings"
-            className="hidden sm:inline text-zinc-600 hover:text-zinc-900"
-          >
+
+        {/* Desktop nav */}
+        <nav className="hidden items-center gap-5 sm:flex">
+          <Link href="/listings" className={linkCls}>
             Browse
           </Link>
           {!loading && user ? (
             <>
-              <Link
-                href="/chat"
-                className="relative text-zinc-600 hover:text-zinc-900"
-              >
+              <Link href="/chat" className={`relative ${linkCls}`}>
                 Chat
                 <UnreadBadge />
               </Link>
-              <Link
-                href="/my-ads"
-                className="hidden sm:inline text-zinc-600 hover:text-zinc-900"
-              >
+              <Link href="/my-ads" className={linkCls}>
                 My ads
               </Link>
-              <button
-                onClick={signOut}
-                className="text-zinc-600 hover:text-zinc-900"
-              >
+              <button onClick={signOut} className={linkCls}>
                 Sign out
               </button>
-              <Link
-                href="/post"
-                className="rounded-full bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
-              >
-                <span className="hidden sm:inline">Post an Ad — Free</span>
-                <span className="sm:hidden">Post</span>
+              <Link href="/post" className="btn btn-primary">
+                <span className="hidden md:inline">Post an Ad — Free</span>
+                <span className="md:hidden">Post</span>
               </Link>
             </>
           ) : (
             <>
               {!loading && (
-                <Link
-                  href="/login"
-                  className="text-zinc-600 hover:text-zinc-900"
-                >
+                <Link href="/login" className={linkCls}>
                   Sign in
                 </Link>
               )}
-              <Link
-                href="/signup"
-                className="rounded-full bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
-              >
+              <Link href="/signup" className="btn btn-primary">
                 Join Free
               </Link>
             </>
           )}
         </nav>
+
+        {/* Mobile: post button + menu toggle */}
+        <div className="flex items-center gap-2 sm:hidden">
+          <Link href="/post" className="btn btn-primary px-3 py-2 text-xs">
+            Post
+          </Link>
+          <button
+            aria-label="Menu"
+            onClick={() => setOpen((v) => !v)}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 text-zinc-700"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              {open ? (
+                <path d="M6 6l12 12M18 6L6 18" />
+              ) : (
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              )}
+            </svg>
+          </button>
+        </div>
       </div>
+
+      {/* Mobile menu */}
+      {open && (
+        <nav className="border-t border-zinc-100 bg-white px-4 py-3 sm:hidden">
+          <div className="flex flex-col gap-1">
+            <Link href="/listings" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+              Browse
+            </Link>
+            {!loading && user ? (
+              <>
+                <Link href="/chat" onClick={() => setOpen(false)} className="relative rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                  Chat
+                  <UnreadBadge />
+                </Link>
+                <Link href="/my-ads" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                  My ads
+                </Link>
+                <button onClick={signOut} className="rounded-lg px-2 py-2.5 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href="/login" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                  Sign in
+                </Link>
+                <Link href="/signup" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                  Join Free
+                </Link>
+              </>
+            )}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }

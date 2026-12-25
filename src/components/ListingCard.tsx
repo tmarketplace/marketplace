@@ -28,7 +28,7 @@ export default function ListingCard({ listing }: { listing: Listing }) {
   return (
     <Link
       href={`/listings/${listing.id}`}
-      className="group relative flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm hover:border-emerald-600"
+      className="group relative flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:border-emerald-500 hover:shadow-md"
     >
       <div className="aspect-[4/3] bg-zinc-100 flex items-center justify-center overflow-hidden">
         {imageUrl ? (
