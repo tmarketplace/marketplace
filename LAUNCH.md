@@ -14,11 +14,11 @@ admin UI is built, deployed as a FREE preview and approved by Tony
 (26 Dec) — the only thing left for it is promoting to production on
 20 Jan, because Netlify has paused production deploys (see ⚠️
 below). The Promote 1 batch (A1 cities + A2 seller profiles + A3
-location deep-links/price guide) is built, tested 217/217 and previewed
-— A4 (city filters) and A5 (Google verification tag) remain. Only one
-phase left overall: C (emails) — blocked on Tony's real email.**
+location deep-links/price guide + A4 city filters) is built, tested
+222/222 and previewed — only A5 (Google verification tag) remains. Only
+one phase left overall: C (emails) — blocked on Tony's real email.**
 
-### ✅ Promote 1 batch (A1–A3) — built, tested, previewed 26 Dec, promote 20 Jan
+### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table
   (207 seeded cities across all 37 states, child of `regions`), public
@@ -42,12 +42,16 @@ phase left overall: C (emails) — blocked on Tony's real email.**
   regions and aliases `FCT (Abuja)` ↔ `Abuja, FCT` — a real bug caught
   during A3: FCT's 3 ads matched neither the deep-link nor the state
   filter before the fix
-- **Tests: 217/217** (167 baseline + 21 `test-cities` + 29
+- **A4 — city dropdown + city filter:** the post form's step 3 now
+  offers the chosen state's seeded cities (with an "Other" escape hatch
+  for towns not in the seed), and the `/listings` filter's city field is
+  a dropdown grouped by state. Shared URLs carrying unknown cities fall
+  back to a text box so the param is never silently dropped
+- **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
   9 documented pre-existing problems. Latest free draft:
-  `https://6b2fe526a47d4c1ea4b68a68--tonlists.netlify.app`
-- **Remaining in this batch:** A4 (city dropdown in the post form +
-  city filters on `/listings`), A5 (Google site-verification meta —
+  `https://6b2fea7aa6a0e9468fbcf7ff--tonlists.netlify.app`
+- **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony). Then ONE `netlify deploy --prod` on 20 Jan
   = Promote 1
 
