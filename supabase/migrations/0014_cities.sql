@@ -195,10 +195,12 @@ begin
       active = coalesce(p_active, active)
   where id = p_id;
 
-  -- Rename cascades to ads: location is stored as "City, Region".
+  -- Rename cascades to ads: location is stored as "City, Region", so keep
+  -- everything from the comma onwards and swap only the city name.
+  -- (substr, not left: left() would return the old name *plus* the comma.)
   if v_old.name is distinct from v_name then
     update public.listings
-    set location = v_name || left(location, length(v_old.name) + 1)
+    set location = v_name || substr(location, length(v_old.name) + 1)
     where left(location, length(v_old.name) + 2) = v_old.name || ', '
        or location = v_old.name;
   end if;
