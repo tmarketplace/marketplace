@@ -42,6 +42,14 @@ type RegionRow = {
   active: boolean;
 };
 
+type CityRow = {
+  id: string;
+  region_id: string;
+  name: string;
+  sort_order: number;
+  active: boolean;
+};
+
 const inputCls =
   "rounded-lg border border-zinc-300 px-2 py-1.5 text-sm outline-none focus:border-brand bg-white";
 const labelCls = "flex flex-col gap-1 text-[11px] font-medium text-zinc-500";
@@ -54,6 +62,7 @@ export default function AdminCatalogPage() {
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [countries, setCountries] = useState<CountryRow[]>([]);
   const [regions, setRegions] = useState<RegionRow[]>([]);
+  const [cities, setCities] = useState<CityRow[]>([]);
 
   const [setup, setSetup] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -68,12 +77,16 @@ export default function AdminCatalogPage() {
   });
   const [newCountry, setNewCountry] = useState({ name: "", currency: "NGN" });
   const [newRegion, setNewRegion] = useState({ name: "", country_id: "" });
+  const [newCity, setNewCity] = useState({ name: "", region_id: "" });
+  // Only show this state's cities (207 rows is too many to scroll at once).
+  const [cityFilter, setCityFilter] = useState("");
 
   const load = useCallback(async () => {
-    const [cats, cos, regs] = await Promise.all([
+    const [cats, cos, regs, cityRes] = await Promise.all([
       supabase.from("categories").select("*").order("sort_order").order("name"),
       supabase.from("countries").select("*").order("sort_order").order("name"),
       supabase.from("regions").select("*").order("sort_order").order("name"),
+      supabase.from("cities").select("*").order("name"),
     ]);
     const firstErr = cats.error ?? cos.error ?? regs.error;
     if (isMissingFn(firstErr)) {
@@ -91,6 +104,14 @@ export default function AdminCatalogPage() {
     setNewRegion((r) =>
       r.country_id ? r : { ...r, country_id: regionList[0]?.country_id ?? "" },
     );
+    // A missing cities table (0014 not run yet) just shows no rows.
+    if (!cityRes.error) {
+      const cityList = (cityRes.data ?? []) as CityRow[];
+      setCities(cityList);
+      setNewCity((c) =>
+        c.region_id ? c : { ...c, region_id: regionList[0]?.id ?? "" },
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -134,6 +155,9 @@ export default function AdminCatalogPage() {
     setRegions((rows) =>
       rows.map((r) => (r.id === id ? { ...r, ...patch } : r)),
     );
+  }
+  function updCity(id: string, patch: Partial<CityRow>) {
+    setCities((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
   if (!can(me, "settings.manage")) {
@@ -632,6 +656,195 @@ export default function AdminCatalogPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* ===================== CITIES ===================== */}
+      <section className={`${cardCls} mt-6`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">
+            Cities — what sellers pick after the state
+          </h2>
+          <label className="flex items-center gap-2 text-[11px] font-medium text-zinc-500">
+            Show state
+            <select
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+              className={`${inputCls} w-44`}
+            >
+              <option value="">All states ({cities.length})</option>
+              {regions.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} ({cities.filter((c) => c.region_id === r.id).length})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-end gap-3 border-b border-zinc-100 pb-3">
+          <label className={labelCls}>
+            Name
+            <input
+              value={newCity.name}
+              onChange={(e) => setNewCity({ ...newCity, name: e.target.value })}
+              placeholder="e.g. Ikeja"
+              className={`${inputCls} w-44`}
+            />
+          </label>
+          <label className={labelCls}>
+            State
+            <select
+              value={newCity.region_id}
+              onChange={(e) =>
+                setNewCity({ ...newCity, region_id: e.target.value })
+              }
+              className={`${inputCls} w-44`}
+            >
+              {regions.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <GhostButton
+            busy={busy}
+            onClick={() =>
+              call(
+                "admin_save_city",
+                {
+                  p_id: null,
+                  p_region_id: newCity.region_id,
+                  p_name: newCity.name,
+                  p_sort_order: 0,
+                  p_active: true,
+                },
+                "City added.",
+              ).then((ok) => {
+                if (ok) {
+                  setNewCity((c) => ({ ...c, name: "" }));
+                  // Jump to the state we just added into, so it's visible.
+                  setCityFilter((f) => f || newCity.region_id);
+                }
+              })
+            }
+          >
+            Add city
+          </GhostButton>
+        </div>
+
+        {cities.length === 0 && (
+          <p className="mt-3 text-sm text-zinc-500">
+            No cities yet — run RUN-THIS-IN-SUPABASE-7.sql (migration 0014) in
+            the Supabase SQL Editor to seed Nigeria&apos;s 207 cities.
+          </p>
+        )}
+
+        <div className="mt-3 max-h-[28rem] overflow-x-auto overflow-y-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead>
+              <tr>
+                <th className={thCls}>Name</th>
+                <th className={thCls}>State</th>
+                <th className={thCls}>Order</th>
+                <th className={thCls}>Live</th>
+                <th className={thCls}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {cities
+                .filter((c) => !cityFilter || c.region_id === cityFilter)
+                .map((c) => (
+                  <tr key={c.id} className="border-t border-zinc-100">
+                    <td className="px-2 py-1.5">
+                      <input
+                        value={c.name}
+                        onChange={(e) => updCity(c.id, { name: e.target.value })}
+                        className={inputCls}
+                      />
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <select
+                        value={c.region_id}
+                        onChange={(e) =>
+                          updCity(c.id, { region_id: e.target.value })
+                        }
+                        className={inputCls}
+                      >
+                        {regions.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <input
+                        type="number"
+                        value={c.sort_order}
+                        onChange={(e) =>
+                          updCity(c.id, { sort_order: Number(e.target.value) })
+                        }
+                        className={`${inputCls} w-16`}
+                      />
+                    </td>
+                    <td className="px-2 py-1.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={c.active}
+                        onChange={(e) =>
+                          updCity(c.id, { active: e.target.checked })
+                        }
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                      <GhostButton
+                        busy={busy}
+                        onClick={() =>
+                          call(
+                            "admin_save_city",
+                            {
+                              p_id: c.id,
+                              p_region_id: c.region_id,
+                              p_name: c.name,
+                              p_sort_order: c.sort_order,
+                              p_active: c.active,
+                            },
+                            "City saved — ads using the old name were updated.",
+                          )
+                        }
+                      >
+                        Save
+                      </GhostButton>{" "}
+                      <DangerButton
+                        busy={busy}
+                        onClick={() => {
+                          if (
+                            !confirm(
+                              `Delete "${c.name}"? (Only possible if no ads use it — you can deactivate instead.)`,
+                            )
+                          )
+                            return;
+                          call(
+                            "admin_delete_city",
+                            { p_id: c.id },
+                            "City deleted.",
+                          );
+                        }}
+                      >
+                        Delete
+                      </DangerButton>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
+          Renaming a city updates every ad that starts with
+          &quot;City, State&quot;; a city still used by ads can only be
+          deactivated, not deleted.
+        </p>
       </section>
     </div>
   );
