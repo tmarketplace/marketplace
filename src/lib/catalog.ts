@@ -32,6 +32,11 @@ export type CatalogCountry = {
   active: boolean;
 };
 
+export type CatalogCity = {
+  name: string;
+  state: string; // parent region name (e.g. "Ikeja" -> "Lagos")
+};
+
 /** The site's original hardcoded lists — used until 0012 runs. */
 export const FALLBACK_CATEGORIES: CatalogCategory[] = CATEGORIES.map(
   (name, i) => ({
@@ -73,10 +78,14 @@ export function categoryNeedsCondition(
 export async function loadPublicCatalog(): Promise<{
   categories: CatalogCategory[];
   states: string[];
+  cities: CatalogCity[];
 }> {
-  const [cats, regs] = await Promise.all([
+  const [cats, regs, cities] = await Promise.all([
     supabase.from("categories").select("*").order("sort_order").order("name"),
     supabase.from("regions").select("*").order("sort_order").order("name"),
+    // Embedded parent name keeps this one round-trip; RLS already limits
+    // anon to active rows (a missing cities table just yields []).
+    supabase.from("cities").select("name, active, regions(name)").order("name"),
   ]);
 
   return {
@@ -86,5 +95,16 @@ export async function loadPublicCatalog(): Promise<{
     states: regs.error
       ? FALLBACK_STATES
       : (regs.data ?? []).filter((r) => r.active).map((r) => r.name),
+    cities: cities.error
+      ? []
+      : (cities.data ?? [])
+          .filter((c) => c.active && regionName(c.regions))
+          .map((c) => ({ name: c.name, state: regionName(c.regions)! })),
   };
+}
+
+/** The cities embed types `regions` as either shape without generated DB types. */
+function regionName(regions: unknown): string | undefined {
+  if (Array.isArray(regions)) return (regions[0]?.name as string) ?? undefined;
+  return (regions as { name?: string } | null)?.name;
 }

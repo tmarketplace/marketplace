@@ -146,6 +146,13 @@ export default function PostPage() {
     FALLBACK_CATEGORIES,
   );
   const [states, setStates] = useState<string[]>(FALLBACK_STATES);
+  // Cities per state (migration 0014) — powers the city dropdown on step 3.
+  const [citiesByState, setCitiesByState] = useState<Record<string, string[]>>(
+    {},
+  );
+  // User picked "Other (type it in)" — or geolocation found a town that
+  // isn't in the seed list — so the free-text box is shown instead.
+  const [cityOther, setCityOther] = useState(false);
 
   const stateTouched = useRef(false); // user picked a state manually
   const geoTried = useRef(false);
@@ -166,9 +173,10 @@ export default function PostPage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [cats, regs] = await Promise.all([
+      const [cats, regs, cityRows] = await Promise.all([
         supabase.from("categories").select("*").order("sort_order").order("name"),
         supabase.from("regions").select("*").order("sort_order").order("name"),
+        supabase.from("cities").select("name, active, regions(name)").order("name"),
       ]);
       if (cancelled) return;
       if (!cats.error && cats.data && cats.data.length > 0) {
@@ -182,6 +190,18 @@ export default function PostPage() {
         const list = regs.data.filter((r) => r.active).map((r) => r.name);
         setStates(list);
         statesRef.current = list;
+      }
+      if (!cityRows.error && cityRows.data) {
+        const map: Record<string, string[]> = {};
+        for (const row of cityRows.data) {
+          const raw = row.regions;
+          const st = Array.isArray(raw)
+            ? (raw[0]?.name as string | undefined)
+            : (raw as { name?: string } | null)?.name;
+          if (!row.active || !st) continue;
+          (map[st] ??= []).push(row.name);
+        }
+        setCitiesByState(map);
       }
     })();
     return () => {
@@ -533,6 +553,13 @@ export default function PostPage() {
   const locationPreview = city.trim() && state ? `${city.trim()}, ${state}` : state || city.trim();
   const previewImage = photos[0]?.preview ?? null;
 
+  // City field: a dropdown of the state's seeded cities, with an "Other"
+  // escape hatch — shown as free text when there's no list yet, the user
+  // picked Other, or geolocation found a town that isn't in the seed.
+  const cityOptions = state ? (citiesByState[state] ?? []) : [];
+  const cityInList = city !== "" && cityOptions.includes(city);
+  const showCityText = cityOptions.length === 0 || cityOther || (city !== "" && !cityInList);
+
   function summaryPrice(): string {
     const parsed = Number(price);
     if (price.trim() === "" || !Number.isFinite(parsed) || parsed < 0) return "—";
@@ -836,7 +863,12 @@ export default function PostPage() {
                       value={state}
                       onChange={(e) => {
                         stateTouched.current = true;
-                        setState(e.target.value);
+                        const next = e.target.value;
+                        setState(next);
+                        // A city picked in the old state doesn't apply here.
+                        if (city && !cityOther && !(citiesByState[next] ?? []).includes(city)) {
+                          setCity("");
+                        }
                       }}
                       className="field field-lg mt-1.5 font-normal"
                     >
@@ -855,15 +887,52 @@ export default function PostPage() {
                   </label>
                   <label className="text-sm font-semibold text-zinc-800">
                     City / Town *
-                    <input
-                      type="text"
-                      required
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      maxLength={60}
-                      placeholder="e.g. Ikeja"
-                      className="field field-lg mt-1.5 font-normal"
-                    />
+                    {showCityText ? (
+                      <input
+                        type="text"
+                        required
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        maxLength={60}
+                        placeholder="e.g. Ikeja"
+                        className="field field-lg mt-1.5 font-normal"
+                      />
+                    ) : (
+                      <select
+                        required
+                        value={cityInList ? city : ""}
+                        onChange={(e) => {
+                          if (e.target.value === "__other__") {
+                            setCityOther(true);
+                            setCity("");
+                          } else {
+                            setCityOther(false);
+                            setCity(e.target.value);
+                          }
+                        }}
+                        className="field field-lg mt-1.5 font-normal"
+                      >
+                        <option value="">Choose city…</option>
+                        {cityOptions.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                        <option value="__other__">Other (type it in)…</option>
+                      </select>
+                    )}
+                    {showCityText && cityOptions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCityOther(false);
+                          setCity("");
+                        }}
+                        className="mt-1 block text-xs font-normal text-emerald-700 hover:underline"
+                      >
+                        ← Choose from the list instead
+                      </button>
+                    )}
                   </label>
                 </div>
 

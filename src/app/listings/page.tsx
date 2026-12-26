@@ -10,6 +10,7 @@ import {
 import { formatPrice } from "@/lib/listings";
 import { stateSearchTerm } from "@/lib/locations";
 import ListingCard from "@/components/ListingCard";
+import FilterForm, { SORT_OPTIONS } from "@/components/FilterForm";
 
 export const PAGE_SIZE = 24;
 
@@ -60,12 +61,6 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   const s = params.toString();
   return s ? `/listings?${s}` : "/listings";
 }
-
-const SORT_OPTIONS = [
-  { value: "newest", label: "Newest first" },
-  { value: "price-asc", label: "Price: low → high" },
-  { value: "price-desc", label: "Price: high → low" },
-];
 
 function FilterChips({
   query,
@@ -372,117 +367,8 @@ function ResultsFallback() {
   );
 }
 
-/** Shared advanced-filter form: rendered in the desktop sidebar and the mobile sheet. */
-function FilterForm({
-  query,
-  categories,
-  states,
-}: {
-  query: ListingQuery;
-  categories: CatalogCategory[];
-  states: string[];
-}) {
-  const { category, q, location, state, city, condition, purpose, sort = "newest", min, max } = query;
-  const isRealEstate = !!category && isPropertyCategory(categories, category);
-
-  return (
-    <form method="GET" action="/listings" className="flex flex-col gap-3">
-      {q && <input type="hidden" name="q" value={q} />}
-      {category && <input type="hidden" name="category" value={category} />}
-      {location && <input type="hidden" name="location" value={location} />}
-
-      <p className="text-sm font-bold text-zinc-900">Filters</p>
-
-      <label className="text-xs font-medium text-zinc-600">
-        State
-        <select name="state" defaultValue={state ?? ""} className="field mt-1">
-          <option value="">All states</option>
-          {states.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="text-xs font-medium text-zinc-600">
-        City
-        <input
-          type="text"
-          name="city"
-          defaultValue={city ?? ""}
-          placeholder="e.g. Ikeja"
-          className="field mt-1"
-        />
-      </label>
-
-      <label className="text-xs font-medium text-zinc-600">
-        Condition
-        <select name="condition" defaultValue={condition ?? ""} className="field mt-1">
-          <option value="">Any</option>
-          <option value="new">New</option>
-          <option value="used">Used</option>
-        </select>
-      </label>
-
-      {isRealEstate && (
-        <label className="text-xs font-medium text-zinc-600">
-          Purpose
-          <select name="purpose" defaultValue={purpose ?? ""} className="field mt-1">
-            <option value="">Any</option>
-            <option value="sale">For Sale</option>
-            <option value="rent">For Rent</option>
-          </select>
-        </label>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs font-medium text-zinc-600">
-          Min price (₦)
-          <input
-            type="number"
-            name="min"
-            min={0}
-            defaultValue={min ?? ""}
-            placeholder="0"
-            className="field mt-1"
-          />
-        </label>
-        <label className="text-xs font-medium text-zinc-600">
-          Max price (₦)
-          <input
-            type="number"
-            name="max"
-            min={0}
-            defaultValue={max ?? ""}
-            placeholder="Any"
-            className="field mt-1"
-          />
-        </label>
-      </div>
-
-      <label className="text-xs font-medium text-zinc-600">
-        Sort by
-        <select name="sort" defaultValue={sort} className="field mt-1">
-          {SORT_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="mt-1 flex gap-2">
-        <button type="submit" className="btn btn-primary flex-1 py-2.5 text-xs">
-          Apply filters
-        </button>
-        <Link href="/listings" className="btn btn-ghost py-2.5 text-xs">
-          Reset
-        </Link>
-      </div>
-    </form>
-  );
-}
+/** Shared advanced-filter form lives in src/components/FilterForm.tsx
+ *  (client component — the city dropdown filters by the chosen state). */
 
 function SearchHeader({
   query,
@@ -590,14 +476,14 @@ async function ListingsShell({
     page: Math.max(1, Number(first(params.page)) || 1),
   };
 
-  const { categories, states } = await loadPublicCatalog();
+  const { categories, states, cities } = await loadPublicCatalog();
 
   return (
     <div className="grid gap-6 md:grid-cols-[250px_minmax(0,1fr)]">
       {/* Desktop filter sidebar */}
       <aside className="hidden md:block">
         <div className="card sticky top-20 p-4">
-          <FilterForm query={query} categories={categories} states={states} />
+          <FilterForm query={query} categories={categories} states={states} cities={cities} />
         </div>
       </aside>
 
@@ -610,7 +496,7 @@ async function ListingsShell({
             ⚙️ Filters &amp; sort
           </summary>
           <div className="card mt-2 p-4">
-            <FilterForm query={query} categories={categories} states={states} />
+            <FilterForm query={query} categories={categories} states={states} cities={cities} />
           </div>
         </details>
 

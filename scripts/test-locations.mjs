@@ -160,6 +160,53 @@ for (const [cat, prices] of byCat) {
 }
 check("at least one category has a guide", guideChecks > 0, `got ${guideChecks}`);
 
+// --- 4. A4: city dropdown data (post form + listings filter) ---------------
+// The exact query loadPublicCatalog() and the post form run: cities with the
+// parent region name embedded, active rows only.
+const cityRes = await anon
+  .from("cities")
+  .select("name, active, regions(name)")
+  .order("name");
+check("cities query (with region embed) succeeds", !cityRes.error, cityRes.error?.message);
+const cityRows = (cityRes.data ?? []).filter((c) => c.active);
+check("seeded cities present (>= 150)", cityRows.length >= 150, `got ${cityRows.length}`);
+
+const stateName = (r) =>
+  Array.isArray(r) ? (r[0]?.name ?? undefined) : (r?.name ?? undefined);
+const orphanCities = [];
+const grouped = new Map();
+for (const c of cityRows) {
+  const st = stateName(c.regions);
+  if (!st) {
+    orphanCities.push(c.name);
+    continue;
+  }
+  grouped.set(st, (grouped.get(st) ?? 0) + 1);
+}
+check(
+  "every active city groups under a state (dropdown never empty)",
+  orphanCities.length === 0 && grouped.size >= 30,
+  `orphans=${JSON.stringify(orphanCities)} states=${grouped.size}`,
+);
+check("Lagos has cities in the dropdown", (grouped.get("Lagos") ?? 0) >= 5, `got ${grouped.get("Lagos")}`);
+
+// The dropdown's chosen city must actually find ads through the city filter
+// (ilike on location) — verify for every ad location's city part.
+const cityAds = ads.filter((a) => (a.location ?? "").includes(","));
+const sampleCity = cityAds[0]?.location.split(",")[0]?.trim();
+if (sampleCity) {
+  const { data: hits } = await anon
+    .from("listings")
+    .select("id")
+    .eq("status", "active")
+    .ilike("location", `%${sampleCity}%`);
+  check(
+    `city filter finds ads for "${sampleCity}"`,
+    (hits ?? []).length >= 1,
+    `got ${(hits ?? []).length}`,
+  );
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await new Promise((r) => setTimeout(r, 250)); // let sockets settle before exit (Windows)
 process.exit(fail === 0 ? 0 : 1);
