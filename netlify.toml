@@ -1,0 +1,18 @@
+# Netlify build configuration.
+#
+# This mirrors exactly what the Netlify CLI has used for every deploy so far
+# (verified against the generated .netlify/netlify.toml): build with
+# `npm run build`, publish `.next`, and run @netlify/plugin-nextjs — the
+# plugin is what packages the Next.js server functions, PPR pages and image
+# redirects the live site depends on.
+#
+# It exists so a Git-based build produces the same result as a CLI deploy.
+# Without it, a repo-connected build with no stored build settings would
+# upload the repository as a static site.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
