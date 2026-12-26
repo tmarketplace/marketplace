@@ -191,8 +191,11 @@ async function ListingContent({
             <span>Listed {timeAgo(listing.created_at)}</span>
           </p>
 
-          {/* Seller card (lightweight profile — avatar, name, member since, active ads) */}
-          <div className="card mt-5 flex items-center gap-3 p-3.5">
+          {/* Seller card → the full profile page (avatar, name, member since, active ads) */}
+          <Link
+            href={`/seller/${listing.user_id}`}
+            className="card mt-5 flex items-center gap-3 p-3.5 transition hover:border-emerald-500"
+          >
             <div
               aria-hidden
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-800"
@@ -215,7 +218,13 @@ async function ListingContent({
                   : ""}
               </p>
             </div>
-          </div>
+            <span
+              aria-hidden
+              className="shrink-0 text-xs font-medium text-emerald-700"
+            >
+              View profile →
+            </span>
+          </Link>
 
           <div className="hidden md:block">
             <ChatButton listing={listing} />

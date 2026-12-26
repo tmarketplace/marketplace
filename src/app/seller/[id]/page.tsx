@@ -1,0 +1,226 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { supabase } from "@/lib/supabase";
+import { timeAgo } from "@/lib/listings";
+import ListingCard from "@/components/ListingCard";
+
+type Seller = {
+  id: string;
+  full_name: string | null;
+  verified: boolean;
+  created_at: string;
+};
+
+async function getSeller(id: string): Promise<Seller | null> {
+  // profiles are publicly readable (0001); `verified` is staff-set only
+  // (0011), so a seller can never badge themselves.
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, full_name, verified, created_at")
+    .eq("id", id)
+    .maybeSingle();
+  return (data as Seller | null) ?? null;
+}
+
+async function getActiveAds(userId: string) {
+  // RLS already restricts listings to active rows for the public, so this
+  // never leaks a queued or rejected ad.
+  const { data } = await supabase
+    .from("listings")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "active")
+    .order("created_at", { ascending: false });
+  return data ?? [];
+}
+
+export async function generateMetadata(
+  props: PageProps<"/seller/[id]">,
+): Promise<Metadata> {
+  const { id } = await props.params;
+  const seller = await getSeller(id);
+  if (!seller) return { title: "Seller not found" };
+
+  const name = seller.full_name || "Tonlists member";
+  const description = seller.verified
+    ? `${name} is a verified Tonlists seller. Browse their active ads and chat with them directly.`
+    : `Browse the active ads from ${name} on Tonlists and chat with them directly.`;
+
+  return {
+    title: `${name} — active listings`,
+    description,
+    alternates: { canonical: `/seller/${id}` },
+    openGraph: {
+      title: `${name} on Tonlists`,
+      description,
+      type: "profile",
+      images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${name} on Tonlists`,
+      description,
+      images: ["/opengraph-image"],
+    },
+  };
+}
+
+/** Static shell so the route still prerenders while data streams in. */
+function SellerFallback() {
+  return (
+    <div className="mx-auto w-full max-w-6xl animate-pulse px-4 py-8">
+      <div className="card p-5">
+        <div className="flex items-center gap-4">
+          <div className="h-16 w-16 shrink-0 rounded-full bg-zinc-200" />
+          <div className="flex-1 space-y-2.5">
+            <div className="h-5 w-48 rounded bg-zinc-200" />
+            <div className="h-4 w-32 rounded bg-zinc-200" />
+          </div>
+        </div>
+      </div>
+      <div className="mt-8 h-5 w-56 rounded bg-zinc-200" />
+      <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="aspect-[4/3] rounded-2xl bg-zinc-100" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function SellerContent({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  const seller = await getSeller(id);
+  if (!seller) notFound();
+
+  const ads = await getActiveAds(id);
+
+  const sellerName = seller.full_name?.trim() || "Tonlists member";
+  const initials =
+    sellerName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? "")
+      .join("") || "T";
+
+  const memberSince = new Date(seller.created_at).toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  });
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-8">
+      <nav aria-label="Breadcrumb" className="mb-5 text-sm text-zinc-500">
+        <Link href="/listings" className="hover:text-emerald-700">
+          All ads
+        </Link>
+        <span aria-hidden className="mx-1.5">
+          /
+        </span>
+        <span className="text-zinc-700">Seller profile</span>
+      </nav>
+
+      <header className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+        <div
+          aria-hidden
+          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xl font-bold text-emerald-800"
+        >
+          {initials}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="truncate text-xl font-semibold text-zinc-900">
+              {sellerName}
+            </span>
+            {seller.verified && (
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                ✓ Verified
+              </span>
+            )}
+          </p>
+          <p className="mt-1 text-sm text-zinc-600">
+            Member since {memberSince}
+            <span aria-hidden className="mx-1.5">
+              ·
+            </span>
+            <span>
+              {ads.length} active ad{ads.length === 1 ? "" : "s"}
+            </span>
+          </p>
+          {seller.verified && (
+            <p className="mt-1.5 text-xs text-emerald-700">
+              Verified by the Tonlists team — their identity has been checked.
+            </p>
+          )}
+        </div>
+
+        <Link
+          href="/post"
+          className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+        >
+          Post your own ad
+        </Link>
+      </header>
+
+      <section className="mt-8" aria-label={`${sellerName}'s active ads`}>
+        <h1 className="text-lg font-semibold text-zinc-900">
+          Active ads from {sellerName}
+        </h1>
+
+        {ads.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
+            <p className="text-3xl">📭</p>
+            <p className="mt-3 text-base font-semibold text-zinc-900">
+              No active ads right now
+            </p>
+            <p className="mt-1 text-sm text-zinc-600">
+              This seller has nothing listed at the moment — check back later.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+            {ads.map((listing) => (
+              <ListingCard key={listing.id} listing={listing} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Structured data: lets Google attach a name and profile to the ads */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "Person",
+            name: sellerName,
+            url: `/seller/${seller.id}`,
+            memberSince: new Date(seller.created_at).getFullYear(),
+          }),
+        }}
+      />
+
+      <p className="mt-8 text-xs text-zinc-500">
+        Listed {timeAgo(seller.created_at)} · Tonlists profiles show only
+        public information.
+      </p>
+    </div>
+  );
+}
+
+export default function SellerPage(props: PageProps<"/seller/[id]">) {
+  return (
+    <Suspense fallback={<SellerFallback />}>
+      <SellerContent params={props.params} />
+    </Suspense>
+  );
+}
