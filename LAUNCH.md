@@ -13,8 +13,43 @@ Stage 7 redesign are LIVE. Phase 4's DATABASE is live too, and its new
 admin UI is built, deployed as a FREE preview and approved by Tony
 (26 Dec) — the only thing left for it is promoting to production on
 20 Jan, because Netlify has paused production deploys (see ⚠️
-below). Only one phase left overall: C (emails) — blocked on Tony's
-real email.**
+below). The Promote 1 batch (A1 cities + A2 seller profiles + A3
+location deep-links/price guide) is built, tested 217/217 and previewed
+— A4 (city filters) and A5 (Google verification tag) remain. Only one
+phase left overall: C (emails) — blocked on Tony's real email.**
+
+### ✅ Promote 1 batch (A1–A3) — built, tested, previewed 26 Dec, promote 20 Jan
+- **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
+  `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table
+  (207 seeded cities across all 37 states, child of `regions`), public
+  read of active rows only, `admin_save_city` / `admin_delete_city`
+  (settings.manage, audit-logged, rename cascades into
+  `listings.location`, refuses delete while ads use it), and
+  `admin_delete_region` now refuses while the region owns cities. One
+  bug found by `test-cities` and fixed (`0f13a53`): the rename cascade
+  used `left(location, length+1)` which appended the old name + comma —
+  now `substr(location, length+1)`; prefix-safety simulated (Oldtown
+  must not touch Oldtownie)
+- **A2 — public seller profile:** `/seller/[id]` (avatar, ✓ Verified
+  badge, member since, active-ad count, their ads, Person JSON-LD,
+  Suspense shell → PPR) and the listing-page seller card links to it
+  with "View profile →". Deployed on a free draft and verified
+- **A3 — location deep-links + price guide:** the homepage hero line
+  now lists the states with live ads (most first), each linking to
+  `/listings?state=X`; `/listings` shows a price-guide bar
+  (min / median / max + median marker) whenever a category filter is
+  active. New `src/lib/locations.ts` maps free-text "City, State" to
+  regions and aliases `FCT (Abuja)` ↔ `Abuja, FCT` — a real bug caught
+  during A3: FCT's 3 ads matched neither the deep-link nor the state
+  filter before the fix
+- **Tests: 217/217** (167 baseline + 21 `test-cities` + 29
+  `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
+  9 documented pre-existing problems. Latest free draft:
+  `https://6b2fe526a47d4c1ea4b68a68--tonlists.netlify.app`
+- **Remaining in this batch:** A4 (city dropdown in the post form +
+  city filters on `/listings`), A5 (Google site-verification meta —
+  needs the tag from Tony). Then ONE `netlify deploy --prod` on 20 Jan
+  = Promote 1
 
 ### ⚠️ PRODUCTION DEPLOYS PAUSED — Netlify credits (confirmed 26 Dec 2026)
 
