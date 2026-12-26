@@ -84,7 +84,7 @@ async function makeListing(client, userId, title) {
 }
 
 // --- 2. Before admin: A's ad must land in review -------------------------
-const r1 = await makeListing(a, a.user.id, "TEST ONLY - admin test ad 1");
+const r1 = await makeListing(aClient, a.user.id, "TEST ONLY - admin test ad 1");
 check("A created ad (forced into review)", !r1.error && r1.data?.status === "pending",
   `status=${r1.data?.status} ${r1.error?.message}`);
 
@@ -102,7 +102,7 @@ check(
   JSON.stringify(bStats.data),
 );
 
-const r2 = await makeListing(b, b.user.id, "TEST ONLY - admin test ad 2");
+const r2 = await makeListing(bClient, b.user.id, "TEST ONLY - admin test ad 2");
 check("B created ad", !r2.error && !!r2.data, r2.error?.message);
 
 // --- 4. Grant A admin ----------------------------------------------------
@@ -112,7 +112,7 @@ const { error: grantErr } = await svc
 check("A granted admin", !grantErr, grantErr?.message);
 
 // --- 5. Admin's own ad skips review --------------------------------------
-const r3 = await makeListing(a, a.user.id, "TEST ONLY - admin test ad 3");
+const r3 = await makeListing(aClient, a.user.id, "TEST ONLY - admin test ad 3");
 check(
   "admin's own ad goes live instantly",
   !r3.error && r3.data?.status === "active",
@@ -167,11 +167,22 @@ check(
 );
 
 // --- 9. Non-admin still cannot delete other people's ads -----------------
+// RLS filters the row out via the USING clause instead of raising, so
+// PostgREST reports success having deleted nothing. The invariant is that
+// the row survives, not that an error comes back.
 const { error: bDelErr } = await bClient
   .from("listings")
   .delete()
   .eq("id", r3.data.id);
-check("stranger cannot delete someone else's ad", !!bDelErr, "(expected RLS violation)");
+const { data: stillThere } = await svc
+  .from("listings")
+  .select("id")
+  .eq("id", r3.data.id);
+check(
+  "stranger cannot delete someone else's ad",
+  (stillThere?.length ?? 0) === 1,
+  bDelErr?.message ?? `rows after attempt: ${stillThere?.length}`,
+);
 
 // --- 10. Admin can hide and restore --------------------------------------
 const { error: hideErr } = await aClient

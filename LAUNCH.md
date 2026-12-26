@@ -8,8 +8,64 @@
 ## 0. 📍 Where we are — RESUME HERE
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
-(Marketplace Administration) AND Phase 3 (Categories & Locations) are
-LIVE. Only one phase left: C (emails) — blocked on Tony's real email.**
+(Marketplace Administration), Phase 3 (Categories & Locations), Phase 4
+(Smart Moderation) AND the Stage 7 redesign are LIVE. Only one phase
+left: C (emails) — blocked on Tony's real email.**
+
+### ✅ Phase 4 — Smart moderation (LIVE 25 Dec 2026)
+- **Database `0013_trust_moderation.sql`** ran in Supabase (via
+  `RUN-THIS-IN-SUPABASE-6.sql`): single-row `moderation_settings` — hidden
+  from the API (RLS on, no policies) — holding the **kill switch**
+  `auto_publish` plus `min_account_days` (7) and `min_approved_ads` (1);
+  `moderation_risk_flags()` returns `new_account` / `rejected_ad` /
+  `open_report`; `trust_profile()` is computed live (nothing to drift);
+  `moderate_listing()` replaced so **trusted sellers publish instantly**
+  while everyone else still queues, and an ad you rejected
+  (`status='removed'`) always comes back through the queue when edited —
+  nobody can self-reverse a reject
+- **RPCs:** `admin_get_moderation_settings` / `admin_set_moderation_settings`
+  (`settings.manage`, audit-logged as `settings.moderation`) and
+  `admin_queue_reasons` (`ads.view`) — all `security definer`; the script
+  ends with `notify pgrst, 'reload schema'` so PostgREST picks them up
+- **New `/admin/moderation` controls:** a "Smart moderation" card (kill
+  switch toggle + both thresholds, owner/administrator only, save is
+  audit-logged) and per-ad "why it's waiting" badges under each queued ad —
+  *New seller* / *Has rejected ad* / *Open report* plus a member-age &
+  approved-ads summary
+- **Two SQL bugs caught before it ran:** a `end;` that must be `end if;`
+  (line 155 — the syntax error you hit), and `admin_queue_reasons` reading
+  `p.risk_flags` off a **jsonb** alias (JSON keys are not columns). Both
+  fixed; the whole file then re-verified column-by-column against 0001/0004/
+  0005/0010/0011
+- **Test:** `node scripts/test-trust.mjs` — **22/22**: new seller→pending,
+  trusted→active, kill switch off→pending, rejected→re-queue, risk flags,
+  settings permission gates, queue reasons, settings invisible to PostgREST.
+  It briefly relaxes `min_account_days` and restores the production defaults
+  (`true / 7 / 1`) in a `finally` block, so a failure can't leave it changed
+- **Rollback (instant):**
+  `update public.moderation_settings set auto_publish = false;` — or re-run
+  0007's `moderate_listing()` body for a full undo
+- **Test suite now 167/167.** The service-role key is in `.env.local`, so
+  test-rbac (28), test-user-admin (27), test-admin-ads (17) and
+  test-catalog (23) run for the first time instead of SKIPping. Three
+  pre-existing test bugs fixed along the way: `test-admin-ads` passed the
+  session instead of the client to `makeListing()`; `test-user-admin`
+  expected `user.suspend` where 0011 writes `'user.' || p_status` →
+  `user.suspended`; `test-admin-ads` expected an RLS *error* on delete when
+  RLS actually filters the row (asserted on the row surviving instead)
+- **Known limitation (not a bug):** `rejected_ad` clears as soon as the
+  rejected ad is edited back to `pending`, so a once-rejected seller who is
+  otherwise trusted can auto-publish their *next* new ad. Fixable later with
+  a history-based flag (0014) if you want rejects to stick permanently
+
+### ✅ Stage 7 — Full site redesign (LIVE 24 Dec 2026)
+- Homepage hero / icons / how-it-works / trust strip, `/listings` filter
+  sidebar + mobile sheet + active-filter chips, listing detail (gallery,
+  seller card, safety tips, sticky mobile chat bar), 4-step post wizard with
+  live preview, my-ads stats + status tabs, chat polish, admin/auth/404
+  token pass
+- Documented in `STAGE-7-REDESIGN.md` (marked LIVE), typecheck + build clean,
+  live-verified page by page on Netlify
 
 ### ✅ Phase 3 — Categories & Locations (LIVE 24 Dec 2026)
 - **Database `0012_catalog.sql`** ran in Supabase (via
@@ -56,8 +112,9 @@ LIVE. Only one phase left: C (emails) — blocked on Tony's real email.**
 - **Public:** listing pages show "Sold by … ✓ Verified"
 - **RPCs:** `admin_list_users`, `admin_set_user_status`,
   `admin_verify_user`, `admin_user_reports` — all permission-checked and
-  audit-logged (`user.suspend` / `user.ban` / `user.restore` /
-  `user.verify` / `user.unverify`)
+  audit-logged (`user.suspended` / `user.banned` / `user.restore` /
+  `user.verify` / `user.unverify` — 0011 builds the first two as
+  `'user.' || p_status`)
 - **Verified & deployed:** SQL grammar-parsed pre-run, post-run API probes
   all green (8/8), typecheck + `next build` clean, lint clean, baseline
   tests 50/50 passing against the new schema, live on Netlify 24 Dec 2026

@@ -14,10 +14,14 @@ import {
   NoPermissionCard,
   NoticeBar,
   PageHeader,
+  QueueReason,
+  RiskBadge,
   SetupCard,
+  SmartModerationCard,
 } from "@/components/admin/bits";
 import {
   can,
+  isMissingFn,
   loadAdminData,
   type AdminAd,
 } from "@/lib/admin";
@@ -29,6 +33,9 @@ export default function ModerationPage() {
   const [setup9, setSetup9] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Phase 4: why each ad is waiting (admin_queue_reasons). Optional — the
+  // queue still works without it, badges are just absent until migration 6.
+  const [reasons, setReasons] = useState<Record<string, QueueReason>>({});
 
   const load = useCallback(async () => {
     const result = await loadAdminData();
@@ -37,6 +44,13 @@ export default function ModerationPage() {
       return;
     }
     setAds(result.ads);
+
+    const { data, error } = await supabase.rpc("admin_queue_reasons");
+    if (!error && data && typeof data === "object") {
+      setReasons(data as Record<string, QueueReason>);
+    } else if (isMissingFn(error)) {
+      setReasons({});
+    }
   }, []);
 
   useEffect(() => {
@@ -96,13 +110,20 @@ export default function ModerationPage() {
       <NoticeBar text={notice} />
       {setup9 && <SetupCard file="RUN-THIS-IN-SUPABASE-2.sql" />}
 
+      {can(me, "settings.manage") && <SmartModerationCard />}
+
       {pending.length === 0 && !setup9 && (
         <EmptyCard>🎉 Nothing waiting — you&apos;re all caught up.</EmptyCard>
       )}
 
       <ul className="mt-4 flex flex-col gap-3">
         {pending.map((ad) => (
-          <AdRow key={ad.id} ad={ad} busy={busyId === ad.id}>
+          <AdRow
+            key={ad.id}
+            ad={ad}
+            busy={busyId === ad.id}
+            badges={<QueueBadges reason={reasons[ad.id]} />}
+          >
             {can(me, "ads.approve") && (
               <ApproveButton
                 busy={busyId === ad.id}
@@ -127,5 +148,26 @@ export default function ModerationPage() {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Why this ad is waiting: risk pills + a one-line trust summary. */
+function QueueBadges({ reason }: { reason?: QueueReason }) {
+  if (!reason) return null;
+  const flags = Array.isArray(reason.flags) ? reason.flags : [];
+  return (
+    <>
+      {flags.map((f) => (
+        <RiskBadge key={f} flag={f} />
+      ))}
+      {reason.trusted && flags.length === 0 && (
+        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+          Trusted seller
+        </span>
+      )}
+      <span className="text-[10px] font-medium text-zinc-400">
+        {reason.account_days ?? 0}d member · {reason.approved_ads ?? 0} approved
+      </span>
+    </>
   );
 }

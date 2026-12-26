@@ -152,7 +152,7 @@ begin
      and new.status in ('sold','removed')
      and new.status is distinct from old.status then
     return new;
-  end;
+  end if;
 
   changed := tg_op = 'UPDATE' and (
        new.title is distinct from old.title
@@ -296,12 +296,12 @@ as $$
   select case when not public.has_permission('ads.view') then '{}'::jsonb else
     coalesce(
       jsonb_object_agg(
-        l.id,
+        l.id::text,
         jsonb_build_object(
-          'flags', coalesce(p.risk_flags, '{}'::text[]),
-          'trusted', coalesce(p.trusted, false),
-          'approved_ads', coalesce(p.approved_ads, 0),
-          'account_days', coalesce(p.account_days, 0),
+          'flags', coalesce(p.profile -> 'risk_flags', '{}'::jsonb),
+          'trusted', coalesce(p.profile -> 'trusted', 'false'::jsonb),
+          'approved_ads', coalesce(p.profile -> 'approved_ads', '0'::jsonb),
+          'account_days', coalesce(p.profile -> 'account_days', '0'::jsonb),
           'seller', l.user_id
         )
       ),
@@ -309,7 +309,9 @@ as $$
     )
   end
   from public.listings l
-  cross join lateral public.trust_profile(l.user_id) p
+  cross join lateral (
+    select public.trust_profile(l.user_id) as profile
+  ) p
   where l.status = 'pending';
 $$;
 

@@ -263,11 +263,13 @@ check("owner sees reports involving the target's ads",
   JSON.stringify(tReports));
 
 // --- 12. Audit log recorded the account actions ----------------------------
+// 0011 builds this as 'user.' || p_status, so a suspend is recorded as
+// "user.suspended" (and a restore as "user.restore").
 const audit = (await a.rpc("admin_audit_log", { p_limit: 200 })).data;
 check(
-  "audit log holds user.suspend + user.verify for the target",
+  "audit log holds user.suspended + user.verify for the target",
   Array.isArray(audit) &&
-    audit.some((r) => r.action === "user.suspend" && r.target_id === tId) &&
+    audit.some((r) => r.action === "user.suspended" && r.target_id === tId) &&
     audit.some((r) => r.action === "user.verify" && r.target_id === tId),
   JSON.stringify(audit?.slice(0, 10).map((r) => r.action)),
 );
