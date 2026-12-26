@@ -8,11 +8,42 @@
 ## 0. 📍 Where we are — RESUME HERE
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
-(Marketplace Administration), Phase 3 (Categories & Locations), Phase 4
-(Smart Moderation) AND the Stage 7 redesign are LIVE. Only one phase
-left: C (emails) — blocked on Tony's real email.**
+(Marketplace Administration), Phase 3 (Categories & Locations) AND the
+Stage 7 redesign are LIVE. Phase 4's DATABASE is live too, but its new
+admin UI is NOT deployed yet — Netlify is blocking every deploy until
+account credits are added (see ⚠️ below). Only one phase left: C
+(emails) — blocked on Tony's real email.**
 
-### ✅ Phase 4 — Smart moderation (LIVE 25 Dec 2026)
+### ⚠️ DEPLOY BLOCKED — Netlify credits (hit 25 Dec 2026)
+
+Every deploy route fails with the same **account-level** error:
+
+> `{"error":"Account credit usage exceeded - new deploys are blocked until credits are added"}`
+
+- **Both routes ruled out.** CLI `netlify deploy --prod` fails with a 403
+  at `createDeploy`, and a **Git-connected build** fails with
+  `Skipped due to account credit usage exceeded`. So it is not an auth,
+  permission, code or tooling problem — `GET /user`, `GET /sites`,
+  `PATCH /sites` and deploy **rollback** all still return 200.
+- **Credits:** `plan_credits: 300`, billing period 21 Dec → **21 Jan 2027**,
+  `billing_details: null` (no card on file).
+- **Live site unaffected:** still serving the Stage 7 build
+  (`6b2edc91…`, state `ready`, homepage + `/listings` verified 200).
+- **Rollback still works while blocked** — proven with a no-op restore of
+  the current deploy (200, `deploy_id` unchanged). If a future build ever
+  goes out wrong, restoring `6b2edc917e13969e645d17e9` fixes it.
+- **GitHub continuous deployment is now connected** (`tmarketplace/marketplace`,
+  branch `master`) and `netlify.toml` was added in `fe47b8d` so a Git build
+  matches CLI deploys (`npm run build` → publish `.next` →
+  `@netlify/plugin-nextjs`). Once credits are added, `git push` deploys
+  automatically.
+- **To finish:** add a payment method / credits in Netlify → Billing, then
+  `netlify deploy --prod` (or just push). Nothing else is pending.
+- **Until then the kill switch is SQL-only** — run in the Supabase SQL
+  Editor if smart moderation ever needs turning off:
+  `update public.moderation_settings set auto_publish = false;`
+
+### ✅ Phase 4 — Smart moderation (DB LIVE 25 Dec 2026, UI pending deploy)
 - **Database `0013_trust_moderation.sql`** ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-6.sql`): single-row `moderation_settings` — hidden
   from the API (RLS on, no policies) — holding the **kill switch**
@@ -31,7 +62,9 @@ left: C (emails) — blocked on Tony's real email.**
   switch toggle + both thresholds, owner/administrator only, save is
   audit-logged) and per-ad "why it's waiting" badges under each queued ad —
   *New seller* / *Has rejected ad* / *Open report* plus a member-age &
-  approved-ads summary
+  approved-ads summary. **Built, typecheck/build/lint clean and committed —
+  but NOT on the live site yet** (deploy blocked, see ⚠️ above). Until it
+  ships, the kill switch is only reachable via SQL.
 - **Two SQL bugs caught before it ran:** a `end;` that must be `end if;`
   (line 155 — the syntax error you hit), and `admin_queue_reasons` reading
   `p.risk_flags` off a **jsonb** alias (JSON keys are not columns). Both
