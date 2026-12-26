@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { supabase } from "@/lib/supabase";
 import {
   isPropertyCategory,
@@ -7,6 +8,7 @@ import {
   type CatalogCategory,
 } from "@/lib/catalog";
 import { formatPrice } from "@/lib/listings";
+import { stateSearchTerm } from "@/lib/locations";
 import ListingCard from "@/components/ListingCard";
 
 export const PAGE_SIZE = 24;
@@ -193,7 +195,9 @@ async function Results({
   if (category) builder = builder.eq("category", category);
   if (q) builder = builder.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
   if (location) builder = builder.ilike("location", `%${location}%`);
-  if (state) builder = builder.ilike("location", `%${state}%`);
+  // Region names may carry a parenthetical the location text doesn't
+  // ("FCT (Abuja)" vs "Abuja, FCT") — match on the base name.
+  if (state) builder = builder.ilike("location", `%${stateSearchTerm(state)}%`);
   if (city) builder = builder.ilike("location", `%${city}%`);
   if (condition === "new" || condition === "used") {
     builder = builder.eq("condition", condition);
@@ -282,6 +286,76 @@ async function Results({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Price guide shown when a category is selected: min / median / max of the
+ * prices the filters actually return, so shoppers get a feel for the market
+ * before scrolling. Computed in JS — the dataset per category is small.
+ */
+async function PriceGuide({ query }: { query: ListingQuery }) {
+  await connection(); // fresh prices on every request
+
+  const { category, state, city } = query;
+  if (!category) return null;
+
+  let builder = supabase
+    .from("listings")
+    .select("price")
+    .eq("status", "active")
+    .eq("category", category)
+    .not("price", "is", null);
+  if (state) builder = builder.ilike("location", `%${stateSearchTerm(state)}%`);
+  if (city) builder = builder.ilike("location", `%${city}%`);
+
+  const { data } = await builder;
+  const prices = (data ?? [])
+    .map((r) => Number(r.price))
+    .filter((n) => Number.isFinite(n) && n >= 0)
+    .sort((a, b) => a - b);
+
+  // One price isn't a "guide" — skip the bar until there's a spread.
+  if (prices.length < 2) return null;
+
+  const min = prices[0];
+  const max = prices[prices.length - 1];
+  const mid = Math.floor(prices.length / 2);
+  const median =
+    prices.length % 2 ? prices[mid] : Math.round((prices[mid - 1] + prices[mid]) / 2);
+  const span = max - min;
+  const medianPos = span === 0 ? 50 : ((median - min) / span) * 100;
+
+  return (
+    <div className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4">
+      <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+        Price guide · {category}
+      </p>
+      <div className="mt-3 flex items-center gap-3 text-xs font-semibold text-zinc-700 sm:text-sm">
+        <span className="shrink-0">{formatPrice(min)}</span>
+        <span className="relative h-2.5 flex-1 rounded-full bg-gradient-to-r from-emerald-200 via-emerald-400 to-emerald-600">
+          <span
+            aria-hidden
+            className="absolute top-1/2 h-4 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-sm border border-white bg-zinc-900"
+            style={{ left: `${medianPos}%` }}
+          />
+        </span>
+        <span className="shrink-0">{formatPrice(max)}</span>
+      </div>
+      <p className="mt-2 text-xs text-zinc-500">
+        Median{" "}
+        <span className="font-semibold text-zinc-700">{formatPrice(median)}</span>{" "}
+        across {prices.length} ad{prices.length === 1 ? "" : "s"}
+        {state ? ` in ${state}` : ""}
+        {city ? `, ${city}` : ""}
+      </p>
+    </div>
+  );
+}
+
+function PriceGuideFallback() {
+  return (
+    <div className="mt-4 h-24 animate-pulse rounded-2xl border border-zinc-200 bg-white" />
   );
 }
 
@@ -539,6 +613,12 @@ async function ListingsShell({
             <FilterForm query={query} categories={categories} states={states} />
           </div>
         </details>
+
+        {query.category && (
+          <Suspense fallback={<PriceGuideFallback />}>
+            <PriceGuide query={query} />
+          </Suspense>
+        )}
 
         <Suspense fallback={<ResultsFallback />}>
           <Results query={query} categories={categories} />

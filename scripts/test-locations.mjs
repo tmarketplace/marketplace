@@ -1,0 +1,165 @@
+// Stage A3 test: homepage popular-location deep-links + /listings price guide.
+//   1. unit checks on the location -> state matcher (incl. the "FCT (Abuja)"
+//      vs "Abuja, FCT" alias and malformed seed locations);
+//   2. live data: every active ad maps to a region (or is known-malformed),
+//      and every deep-link state actually returns ads via the same query the
+//      page runs;
+//   3. price-guide maths on real per-category prices.
+import { readFileSync } from "node:fs";
+
+// Load .env.local (node doesn't read it automatically)
+const env = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+for (const line of env.split(/\r?\n/)) {
+  const m = line.match(/^([^#=]+)=(.*)$/);
+  if (m) process.env[m[1].trim()] = m[2].trim();
+}
+
+const { createClient } = await import("@supabase/supabase-js");
+const { stateFromLocation, stateSearchTerm, stateSpellings } = await import(
+  "../src/lib/locations.ts"
+);
+
+let pass = 0;
+let fail = 0;
+function check(name, ok, extra = "") {
+  if (ok) {
+    pass++;
+    console.log(`  PASS  ${name}`);
+  } else {
+    fail++;
+    console.log(`  FAIL  ${name} ${extra}`);
+  }
+}
+
+// --- 1. Matcher unit checks ------------------------------------------------
+check(
+  "stateSearchTerm strips the parenthetical",
+  stateSearchTerm("FCT (Abuja)") === "FCT",
+  stateSearchTerm("FCT (Abuja)"),
+);
+check(
+  "stateSearchTerm leaves plain names alone",
+  stateSearchTerm("Lagos") === "Lagos",
+);
+check(
+  "stateSpellings offers both spellings for FCT",
+  JSON.stringify(stateSpellings("FCT (Abuja)")) ===
+    JSON.stringify(["FCT (Abuja)", "FCT"]),
+  JSON.stringify(stateSpellings("FCT (Abuja)")),
+);
+const states37 = ["Lagos", "FCT (Abuja)", "Kano", "Oyo"];
+check(
+  "location 'Abuja, FCT' maps to the FCT region",
+  stateFromLocation("Abuja, FCT", states37) === "FCT (Abuja)",
+  String(stateFromLocation("Abuja, FCT", states37)),
+);
+check(
+  "location 'Lagos, Lagos' maps exactly",
+  stateFromLocation("Lagos, Lagos", states37) === "Lagos",
+);
+check(
+  "malformed 'Lagos Nigeria' maps to nothing (no comma)",
+  stateFromLocation("Lagos Nigeria", states37) === null,
+);
+check("empty location maps to nothing", stateFromLocation("", states37) === null);
+check("null location maps to nothing", stateFromLocation(null, states37) === null);
+check(
+  "bare 'Lagos' maps exactly (city == state)",
+  stateFromLocation("Lagos", states37) === "Lagos",
+);
+check(
+  "a city ending in a state name does not false-match",
+  stateFromLocation("Ibadan, Oyo", states37) === "Oyo",
+);
+
+// --- 2. Live data: every ad maps, every deep-link lands --------------------
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+if (!url || !key) {
+  console.log("  SKIP  NEXT_PUBLIC_SUPABASE_URL / PUBLISHABLE_KEY missing");
+  await new Promise((r) => setTimeout(r, 250));
+  process.exit(0);
+}
+
+const anon = createClient(url, key, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+const [regsRes, adsRes] = await Promise.all([
+  anon.from("regions").select("name").eq("active", true),
+  anon.from("listings").select("id, location, category, price").eq("status", "active"),
+]);
+const regionNames = (regsRes.data ?? []).map((r) => r.name);
+const ads = adsRes.data ?? [];
+
+check("regions loaded (37)", regionNames.length === 37, `got ${regionNames.length}`);
+check("active ads loaded", ads.length > 0, `got ${ads.length}`);
+
+// The seed data ships two malformed locations; anything else must map.
+const KNOWN_MALFORMED = new Set(["Lagos Nigeria"]);
+const unmapped = ads.filter(
+  (a) => !stateFromLocation(a.location, regionNames) && !KNOWN_MALFORMED.has(a.location),
+);
+check(
+  "every active ad maps to a region (or is a known-malformed seed)",
+  ads.length > 0 && unmapped.length === 0,
+  JSON.stringify(unmapped.map((a) => a.location)),
+);
+
+// Reproduce the homepage's popular list, then prove each deep-link returns
+// ads through the exact query /listings runs (ilike on the base name).
+const counts = new Map();
+for (const a of ads) {
+  const s = stateFromLocation(a.location, regionNames);
+  if (s) counts.set(s, (counts.get(s) ?? 0) + 1);
+}
+const popular = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+check("popular list is non-empty", popular.length > 0);
+check(
+  "FCT ads are counted (the alias bug must not regress)",
+  counts.get("FCT (Abuja)") > 0,
+  `FCT count=${counts.get("FCT (Abuja)")}`,
+);
+
+for (const [state, expected] of popular) {
+  const { data, error } = await anon
+    .from("listings")
+    .select("id")
+    .eq("status", "active")
+    .ilike("location", `%${stateSearchTerm(state)}%`);
+  const n = (data ?? []).length;
+  check(
+    `deep-link /listings?state=${state} returns ads`,
+    !error && n >= expected,
+    `expected >= ${expected}, got ${n}${error ? ` (${error.message})` : ""}`,
+  );
+}
+
+// --- 3. Price-guide maths on real prices -----------------------------------
+const byCat = new Map();
+for (const a of ads) {
+  if (a.price === null || Number.isNaN(Number(a.price))) continue;
+  if (!byCat.has(a.category)) byCat.set(a.category, []);
+  byCat.get(a.category).push(Number(a.price));
+}
+let guideChecks = 0;
+for (const [cat, prices] of byCat) {
+  if (prices.length < 2) continue;
+  guideChecks++;
+  const sorted = [...prices].sort((a, b) => a - b);
+  const min = sorted[0];
+  const max = sorted[sorted.length - 1];
+  const mid = Math.floor(sorted.length / 2);
+  const median =
+    sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+  check(
+    `price guide sane for ${cat} (${sorted.length} ads)`,
+    min <= median && median <= max && min >= 0,
+    `min=${min} median=${median} max=${max}`,
+  );
+}
+check("at least one category has a guide", guideChecks > 0, `got ${guideChecks}`);
+
+console.log(`\n${pass} passed, ${fail} failed`);
+await new Promise((r) => setTimeout(r, 250)); // let sockets settle before exit (Windows)
+process.exit(fail === 0 ? 0 : 1);

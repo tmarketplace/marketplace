@@ -1,8 +1,9 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { loadPublicCatalog } from "@/lib/catalog";
+import { stateFromLocation } from "@/lib/locations";
 import ListingCard from "@/components/ListingCard";
 
 // Friendly icons for the seeded categories; new/renamed categories get a
@@ -51,6 +52,62 @@ async function LatestAds() {
       ))}
     </div>
   );
+}
+
+// States that actually have live ads, most first — each one deep-links to
+// /listings?state=X so the hero line doubles as navigation. Ad locations are
+// free text ("City, State"), so the state is matched against the catalog
+// (exact name or ", State" suffix); malformed rows are simply skipped.
+async function PopularLocations() {
+  await connection(); // fresh counts on every request
+
+  const [{ data: rows }, { states }] = await Promise.all([
+    supabase.from("listings").select("location").eq("status", "active"),
+    loadPublicCatalog(),
+  ]);
+
+  const counts = new Map<string, number>();
+  for (const row of rows ?? []) {
+    const state = stateFromLocation(row.location, states);
+    if (state) counts.set(state, (counts.get(state) ?? 0) + 1);
+  }
+
+  const popular = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
+
+  if (popular.length === 0) {
+    return <span>📍 Lagos · Abuja · Port Harcourt · everywhere</span>;
+  }
+
+  return (
+    <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+      <span aria-hidden>📍</span>
+      {popular.map(([state], i) => (
+        <Fragment key={state}>
+          {i > 0 && (
+            <span aria-hidden className="text-zinc-400">
+              ·
+            </span>
+          )}
+          <Link
+            href={`/listings?state=${encodeURIComponent(state)}`}
+            className="font-medium text-emerald-700 underline-offset-2 hover:underline"
+          >
+            {state}
+          </Link>
+        </Fragment>
+      ))}
+      <span aria-hidden className="text-zinc-400">
+        ·
+      </span>
+      <span>everywhere</span>
+    </span>
+  );
+}
+
+function PopularLocationsFallback() {
+  return <span>📍 Lagos · Abuja · Port Harcourt · everywhere</span>;
 }
 
 function AdsFallback() {
@@ -173,7 +230,9 @@ export default function Home() {
           </form>
 
           <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-500">
-            <span>📍 Lagos · Abuja · Port Harcourt · everywhere</span>
+            <Suspense fallback={<PopularLocationsFallback />}>
+              <PopularLocations />
+            </Suspense>
             <span className="hidden sm:inline">·</span>
             <span>💸 No listing fees, no commission</span>
           </p>
