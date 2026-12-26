@@ -14,9 +14,12 @@ admin UI is built, deployed as a FREE preview and approved by Tony
 (26 Dec) — the only thing left for it is promoting to production on
 20 Jan, because Netlify has paused production deploys (see ⚠️
 below). The Promote 1 batch (A1 cities + A2 seller profiles + A3
-location deep-links/price guide + A4 city filters) is built, tested
-222/222 and previewed — only A5 (Google verification tag) remains. Only
-one phase left overall: C (emails) — blocked on Tony's real email.**
+location deep-links/price guide + A4 city filters + the new admin city
+manager) is built, tested 222/222 and previewed — only A5 (Google
+verification tag) remains, and Tony parked A5 + Phase C (emails) until
+the final launch push (26 Dec). Promote 2 has STARTED: B1 (the payments
+database, 0015) is built and waiting only for Tony to run
+RUN-THIS-IN-SUPABASE-8.sql.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -52,8 +55,45 @@ one phase left overall: C (emails) — blocked on Tony's real email.**
   9 documented pre-existing problems. Latest free draft:
   `https://6b2fea7aa6a0e9468fbcf7ff--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
-  needs the tag from Tony). Then ONE `netlify deploy --prod` on 20 Jan
-  = Promote 1
+  needs the tag from Tony; PARKED by Tony 26 Dec until the final
+  launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
+
+### 🚧 Promote 2 batch — STARTED 26 Dec (build → free preview → ONE --prod)
+- **Admin city manager (DONE, `cb44d8a`):** `/admin/catalog` gained a
+  Cities section — add / rename (cascades into ad locations) / move
+  between states / reorder / deactivate / delete, with a state filter
+  showing per-state counts. Closes the A1 gap where `admin_save_city`
+  and `admin_delete_city` had no UI
+- **B1 — payments database (BUILT, waiting on Tony):**
+  `RUN-THIS-IN-SUPABASE-8.sql` (same bytes as
+  `supabase/migrations/0015_premium.sql`) creates:
+  `premium_settings` (single row, publicly readable — every price ₦0
+  and `free_allowance 0 = unlimited` at launch), `categories.post_fee_kobo`,
+  `payments` + `entitlements` (RLS: read your own / staff read all,
+  writes only via security-definer functions), `listings.featured_until`,
+  the `enforce_post_limits` BEFORE-INSERT trigger (free slot → pack
+  credit → paid posting fee, staff bypass), `create_payment_order`
+  (price always read server-side; ₦0 grants instantly so NOTHING needs
+  Paystack at launch), `settle_payment_order` (service-role / SQL
+  editor / payments.manage only; amount-checked, idempotent),
+  `admin_grant_entitlement` (payments.manage, audit-logged; featured
+  with days=0 REVOKES), `admin_get/set_premium_settings`
+  (settings.manage, audit-logged), `my_posting_state`,
+  `is_pro_seller` (public badge check), new `payments.manage`
+  permission (owner automatic + finance role)
+- **`test-premium.mjs` (53 checks)** covers defaults → RLS/permission
+  denials → free grants → stacking → admin grant + audit → settlement
+  (mismatch / success / idempotent / unknown ref) → all three posting
+  gates → settings round-trip → revoke. It SKIPs until the SQL runs.
+  Gate now: tsc 0, build 30 routes, eslint 9 pre-existing, suite
+  **222/222** (test-premium pending the SQL)
+- **Next in order:** (1) Tony runs RUN-THIS-IN-SUPABASE-8.sql →
+  (2) `node scripts/test-premium.mjs` → (3) B2 = Paystack
+  `initialize`/`callback` route handlers (verify on return callback, no
+  webhook) + `/admin/payments` (pricing card + recent payments + admin
+  grant form) + `src/lib/payments.ts` startCheckout helper → (4) C1–C4
+  product UIs (featured, per-category fees, Pro badge, ad allowance)
+  → (5) free preview for Tony → (6) ONE `--prod` = Promote 2
 
 ### ⚠️ PRODUCTION DEPLOYS PAUSED — Netlify credits (confirmed 26 Dec 2026)
 
