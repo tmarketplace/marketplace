@@ -485,6 +485,46 @@ try {
       got.data?.pack_kobo === 77700,
     JSON.stringify(got.data),
   );
+
+  // Bank-transfer details (0017): set → publicly readable → blank clears.
+  if (got.data && "bank_name" in got.data) {
+    const bankSet = await o.rpc("admin_set_premium_settings", {
+      p_bank_name: "Tonlists Test Bank",
+      p_bank_account_number: "0123456789",
+      p_bank_account_name: "Tonlists Ltd",
+    });
+    check(
+      "bank details saved",
+      bankSet.data?.bank_name === "Tonlists Test Bank" &&
+        bankSet.data?.bank_account_number === "0123456789",
+      JSON.stringify(bankSet.data ?? bankSet.error),
+    );
+    const pubBank = await anon
+      .from("premium_settings")
+      .select("bank_account_number")
+      .eq("id", 1)
+      .maybeSingle();
+    check(
+      "bank details publicly readable for the /pay page",
+      pubBank.data?.bank_account_number === "0123456789",
+      JSON.stringify(pubBank.data ?? pubBank.error),
+    );
+    const bankClear = await o.rpc("admin_set_premium_settings", {
+      p_bank_name: "",
+      p_bank_account_number: "",
+      p_bank_account_name: "",
+    });
+    check(
+      "blank clears bank details (transfer off)",
+      bankClear.data?.bank_name === null &&
+        bankClear.data?.bank_account_number === null &&
+        bankClear.data?.bank_account_name === null,
+      JSON.stringify(bankClear.data ?? bankClear.error),
+    );
+  } else {
+    console.log("  SKIP  bank details (run RUN-THIS-IN-SUPABASE-10.sql)");
+  }
+
   const audit = (await o.rpc("admin_audit_log", { p_limit: 200 })).data;
   check(
     "audit log holds settings.premium + payment.grant",
@@ -510,9 +550,18 @@ try {
   if (feeCategory) {
     await svc.from("categories").update({ post_fee_kobo: 0 }).eq("name", feeCategory);
   }
+  // Bank columns only exist after RUN-THIS-IN-SUPABASE-10.sql — probing
+  // keeps this restore from erroring on a pre-0017 database.
+  const bankCols = !(await svc
+    .from("premium_settings")
+    .select("bank_name")
+    .limit(1)).error;
   await svc.from("premium_settings").update({
     free_allowance: 0, featured_kobo: 0, pro_kobo: 0,
     pack_size: 10, pack_kobo: 0, updated_by: null,
+    ...(bankCols
+      ? { bank_name: null, bank_account_number: null, bank_account_name: null }
+      : {}),
   }).eq("id", 1);
   await svc.from("admin_audit_logs").delete().in("actor_id", throwaway);
   await svc.from("admin_staff").delete().in("user_id", throwaway);

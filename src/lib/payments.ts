@@ -5,9 +5,12 @@
 // the server re-prices the order from premium_settings / categories
 // (never from this payload), then either
 //   - grants straight away when the price is ₦0 (the launch state), or
-//   - redirects the browser to Paystack's hosted checkout.
+//   - redirects the browser to the local /pay/<reference> hub (27 Dec),
+//     which offers bank transfer — details from premium_settings — and,
+//     when PAYSTACK_SECRET_KEY exists, Paystack's hosted checkout.
 // Paystack sends the buyer back to /api/paystack/callback, which verifies
-// server-to-server and settles the order — no webhook needed.
+// server-to-server and settles the order — no webhook needed; a bank
+// transfer is settled by the admin on /admin/payments instead.
 import { supabase } from "@/lib/supabase";
 
 export type CheckoutPurpose =
@@ -23,8 +26,9 @@ export type CheckoutResult =
   | { status: "error"; error: string };
 
 /**
- * Start a checkout (or collect a free grant). Navigates away to Paystack
- * when payment is due, so only update UI for "granted" / "error".
+ * Start a checkout (or collect a free grant). Navigates away to the
+ * payment hub when payment is due, so only update UI for
+ * "granted" / "error".
  */
 export async function startCheckout(input: {
   purpose: CheckoutPurpose;
@@ -62,7 +66,7 @@ export async function startCheckout(input: {
     return { status: "unavailable", error: body.error ?? "Payments not configured" };
   }
   if (body.status === "checkout" && typeof body.url === "string") {
-    window.location.assign(body.url); // full navigation — Paystack hosts the form
+    window.location.assign(body.url); // full navigation — /pay hub or Paystack
     return { status: "checkout", url: body.url };
   }
   return body as CheckoutResult; // "granted"

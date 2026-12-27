@@ -19,13 +19,19 @@ manager) is built, tested 222/222 and previewed — only A5 (Google
 verification tag) remains, and Tony parked A5 + Phase C (emails) until
 the final launch push (26 Dec). Promote 2 is NEARLY DONE: B1 (the
 payments database, 0015) is LIVE in Supabase, 56/56 — B2 (Paystack
-checkout routes + `/admin/payments`) is DONE, 15/15 — and C1–C4 (the
-four product UIs) are BUILT and on a free draft (26 Dec): feature
-buttons + featured-first ordering, the post-form money gate, Go Pro +
-Pro badges, allowance usage. `RUN-THIS-IN-SUPABASE-9.sql` (0016) RAN
-26 Dec and `test-featured` is **13/13** — suite **306/306**, tsc 0,
-build green, eslint 9 pre-existing. Remaining: Tony reviews the draft
-→ ONE `--prod` = Promote 2.**
+checkout routes + `/admin/payments`) is DONE — and C1–C4 (the four
+product UIs) are BUILT and on a free draft: feature buttons +
+featured-first ordering, the post-form money gate, Go Pro + Pro
+badges, allowance usage. `RUN-THIS-IN-SUPABASE-9.sql` (0016) RAN 26
+Dec and `test-featured` is **13/13**. 27 Dec: **manual bank transfer**
+added as a second payment method (a `/pay/<reference>` hub showing
+bank details + a Paystack button, an admin "Mark as received" list on
+`/admin/payments`, a bank-details editor) — it needs
+`RUN-THIS-IN-SUPABASE-10.sql` (0017) run in Supabase. Tony reviewed
+the C1–C4 draft 27 Dec ("perfect") and asked for the transfer option.
+Suite **311/311** (the 3 new bank-detail checks SKIP until RUN-10 →
+314 after), tsc 0, build green (35 routes), eslint 9 pre-existing.
+Remaining: RUN-10 → re-test → ONE `--prod` = Promote 2.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -59,7 +65,7 @@ build green, eslint 9 pre-existing. Remaining: Tony reviews the draft
 - **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
   9 documented pre-existing problems. Latest free draft (all batches):
-  `https://6b30798e5f4b1c9c316de697--tonlists.netlify.app`
+  `https://6b3180ecfc9a846359fd5401--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony; PARKED by Tony 26 Dec until the final
   launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
@@ -154,12 +160,49 @@ build green, eslint 9 pre-existing. Remaining: Tony reviews the draft
     UPDATEs) and silently skipped a check when it landed on "Services"
     — now picks the first non-Services category, always 56
   - Gate: tsc 0, build green, eslint 9 pre-existing, suite
-    **306/306**. Draft:
-    `https://6b30798e5f4b1c9c316de697--tonlists.netlify.app`
+    **306/306** (draft at the time:
+    `https://6b30798e5f4b1c9c316de697--tonlists.netlify.app`)
+- **Manual bank transfer — second payment method (BUILT 27 Dec, needs
+  RUN-10):** priced orders can now be paid before Paystack exists.
+  - `POST /api/paystack/initialize` defaults to a local **chooser**:
+    it creates the order and returns `/pay/<reference>?back=…` (works
+    with no key). `method:'paystack'` keeps the old direct Paystack
+    hand-off (503 without the key), and a `{ reference }` body **resumes
+    an existing pending order** without creating a second row (400
+    malformed / 404 unknown-or-not-yours via RLS / 400 unless pending /
+    503 without the key)
+  - New **`/pay/<reference>`** hub (client page, Suspense + `useParams`
+    pattern): amount + purpose + reference, the **bank details** from
+    `premium_settings` (public row) with copy-button and "use this as
+    narration", an "I've sent the transfer" claim, and — when
+    `GET /api/paystack/config` says the key exists — a "Pay with card"
+    button that resumes the same order. Polls every 10s while pending;
+    on success bounces to `?back=…?payment=success` so `PaymentReturn`
+    fires exactly like a Paystack return. Failed = terminal view with a
+    Back link; unknown/foreign reference = "Payment not found"
+  - `/admin/payments` gained a **bank-details editor** (Bank name /
+    Account number / Account name — 0017 columns on `premium_settings`;
+    NULL = transfer off, blank save clears, `admin_get/set` extended;
+    the old 5-arg overload is dropped first so PostgREST never sees an
+    ambiguous pair) and an **"Awaiting bank transfer"** list with
+    **Mark as received** → `settle_payment_order(reference, order's own
+    amount)` — `payments.manage`, enforced inside the RPC; wrong amount
+    marks the row failed instead
+  - **`RUN-THIS-IN-SUPABASE-10.sql` (0017) NOT YET RUN** — until then
+    the admin card shows an amber SetupCard, the `/pay` hub says "no
+    payment method configured", and the 3 new test-premium checks SKIP
+  - Tests: `test-checkout` 15 → **20/20** (chooser URL, hub renders,
+    config endpoint, resume malformed/unknown/503 guards);
+    `test-premium` 56 (+3 bank checks → 59 after RUN-10). Gate: tsc 0,
+    build green **35 routes**, eslint 9 pre-existing, suite
+    **311/311**. Latest draft (all batches):
+    `https://6b3180ecfc9a846359fd5401--tonlists.netlify.app` (homepage /
+    listings / post / my-ads / pay-hub / config all 200)
 - **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
-  (4) C1–C4 → (5) RUN-9 → (6) test-featured~~ **ALL DONE 26 Dec
-  (56 + 15 + 13)** → (7) Tony reviews the draft → (8) ONE `--prod`
-  = Promote 2
+  (4) C1–C4 → (5) RUN-9 → (6) test-featured → (7) Tony's review~~
+  **ALL DONE 26–27 Dec** → (8) Tony runs **RUN-10** (bank transfer) →
+  (9) re-run `test-premium` (59) → (10) Tony reviews the 27 Dec draft
+  → (11) ONE `--prod` = Promote 2
 
 ### ⚠️ PRODUCTION DEPLOYS PAUSED — Netlify credits (confirmed 26 Dec 2026)
 

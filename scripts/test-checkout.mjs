@@ -215,24 +215,63 @@ try {
     JSON.stringify(r.json),
   );
 
-  // --- 6. Priced order without a Paystack key degrades gracefully ------------
-  if (hasPaystackKey) {
-    skipCheck("priced order -> 503", "PAYSTACK_SECRET_KEY is set");
-  } else {
-    const { error: priceErr } = await svc
-      .from("premium_settings")
-      .update({ pro_kobo: 50000 })
-      .eq("id", 1);
-    pricedOrderSet = !priceErr;
-    check("raised pro price to ₦500 for the test", !priceErr, priceErr?.message);
-    if (!priceErr) {
-      r = await post({ purpose: "pro_seller" }, token);
+  // --- 6. Priced order: local /pay chooser by default, Paystack on request --
+  const { error: priceErr } = await svc
+    .from("premium_settings")
+    .update({ pro_kobo: 50000 })
+    .eq("id", 1);
+  pricedOrderSet = !priceErr;
+  check("raised pro price to ₦500 for the test", !priceErr, priceErr?.message);
+  if (!priceErr) {
+    r = await post({ purpose: "pro_seller" }, token);
+    const chooserRef = r.json?.reference;
+    check(
+      "priced order -> local /pay chooser (no key needed)",
+      r.status === 200 &&
+        r.json?.status === "checkout" &&
+        String(r.json?.url ?? "").startsWith(`/pay/${chooserRef}?back=`),
+      JSON.stringify(r.json),
+    );
+
+    // The hub renders for the buyer…
+    r = await get(`/pay/${chooserRef}`);
+    check("pay hub renders", r.status === 200, String(r.status));
+
+    // …and tells it whether card checkout exists (false without a key).
+    const cfgRes = await fetch(`${base}/api/paystack/config`);
+    const cfgBody = await cfgRes.json().catch(() => null);
+    check(
+      "config reports card availability",
+      cfgRes.status === 200 && typeof cfgBody?.card === "boolean",
+      JSON.stringify(cfgBody),
+    );
+
+    // Resuming the SAME order straight to Paystack keeps the old contract.
+    if (hasPaystackKey) {
+      skipCheck("resume without key -> 503", "PAYSTACK_SECRET_KEY is set");
+    } else {
+      r = await post({ reference: chooserRef, method: "paystack" }, token);
       check(
-        "priced order without key -> 503 unavailable",
+        "resume to Paystack without key -> 503 unavailable",
         r.status === 503 && r.json?.status === "unavailable",
         JSON.stringify(r.json),
       );
     }
+
+    // Resume guards: junk never reaches Paystack, and a reference that
+    // isn't yours reads as unknown (RLS) — the same answer as nonexistent.
+    r = await post({ reference: "../etc/passwd", method: "paystack" }, token);
+    check(
+      "resume with malformed reference -> 400",
+      r.status === 400,
+      `got ${r.status}`,
+    );
+    r = await post({ reference: "TNL-notareal0000", method: "paystack" }, token);
+    check(
+      "resume with unknown reference -> 404",
+      r.status === 404,
+      `got ${r.status}`,
+    );
   }
 
   // --- 7. Callback redirect guards (no webhook, verify-on-return) ------------

@@ -28,6 +28,10 @@ type Pricing = {
   pro_kobo: number;
   pack_size: number;
   pack_kobo: number;
+  // Present after RUN-THIS-IN-SUPABASE-10.sql (0017); absent before it.
+  bank_name?: string | null;
+  bank_account_number?: string | null;
+  bank_account_name?: string | null;
   updated_at?: string;
 };
 
@@ -81,6 +85,13 @@ export default function AdminPaymentsPage() {
   const [fPackSize, setFPackSize] = useState("10");
   const [fPack, setFPack] = useState("0");
 
+  // Bank-transfer details (0017) — strings while editing, like pricing.
+  const [fBankName, setFBankName] = useState("");
+  const [fBankNumber, setFBankNumber] = useState("");
+  const [fBankHolder, setFBankHolder] = useState("");
+  const [bankNotice, setBankNotice] = useState<string | null>(null);
+  const [settling, setSettling] = useState<string | null>(null);
+
   // Manual-grant form.
   const [gSearch, setGSearch] = useState("");
   const [gResults, setGResults] = useState<AdminUserRow[]>([]);
@@ -111,6 +122,9 @@ export default function AdminPaymentsPage() {
       setFPro(String(p.pro_kobo / 100));
       setFPackSize(String(p.pack_size));
       setFPack(String(p.pack_kobo / 100));
+      setFBankName(p.bank_name ?? "");
+      setFBankNumber(p.bank_account_number ?? "");
+      setFBankHolder(p.bank_account_name ?? "");
     }
 
     const { data: rows } = await supabase
@@ -168,6 +182,62 @@ export default function AdminPaymentsPage() {
     setNotice(
       "Pricing saved. New prices apply to the next order — already-granted entitlements are untouched.",
     );
+  }
+
+  // True once RUN-THIS-IN-SUPABASE-10.sql (0017) has added the bank
+  // columns to admin_get_premium_settings.
+  const bankReady = pricing != null && "bank_name" in pricing;
+
+  async function saveBank() {
+    if (!bankReady) return;
+    setBusy(true);
+    setBankNotice(null);
+    // NULL = unchanged is the RPC's convention; trimmed '' clears a field,
+    // so an emptied form switches that part of bank transfer off.
+    const { data, error } = await supabase.rpc("admin_set_premium_settings", {
+      p_bank_name: fBankName.trim(),
+      p_bank_account_number: fBankNumber.trim(),
+      p_bank_account_name: fBankHolder.trim(),
+    });
+    setBusy(false);
+    if (error) {
+      setBankNotice(`Save failed: ${error.message}`);
+      return;
+    }
+    const p = data as Pricing | null;
+    if (p) {
+      setFBankName(p.bank_name ?? "");
+      setFBankNumber(p.bank_account_number ?? "");
+      setFBankHolder(p.bank_account_name ?? "");
+    }
+    setBankNotice(
+      "Bank details saved — buyers see them on the payment page. Clear all three fields to turn bank transfer off.",
+    );
+  }
+
+  // "Mark as received" — settles a bank transfer through
+  // settle_payment_order (payments.manage, enforced inside the RPC).
+  // Passing the order's own amount is the success path; a mismatch marks
+  // the row failed instead, so never settle an order you didn't verify.
+  async function settle(row: PaymentRow) {
+    setSettling(row.id);
+    setNotice(null);
+    const { data, error } = await supabase.rpc("settle_payment_order", {
+      p_reference: row.reference,
+      p_amount_kobo: row.amount_kobo,
+    });
+    setSettling(null);
+    if (error) {
+      setNotice(`Settle failed: ${error.message}`);
+      return;
+    }
+    const res = data as { status?: string } | null;
+    setNotice(
+      res?.status === "failed"
+        ? "Rejected — the amount didn't match the order."
+        : "Received — the entitlement has been granted.",
+    );
+    await load();
   }
 
   async function searchUsers() {
@@ -238,8 +308,8 @@ export default function AdminPaymentsPage() {
       {!setup && (
         <p className="text-sm text-zinc-500">
           Launch state: every price is ₦0, so orders grant instantly without
-          Paystack. Set prices here once the Paystack key is configured —
-          checkout then appears automatically on the public site.
+          Paystack. Once you raise a price, buyers can pay it by bank transfer
+          (enter your account below) or by card when the Paystack key exists.
         </p>
       )}
 
@@ -311,6 +381,141 @@ export default function AdminPaymentsPage() {
           </div>
         </section>
       )}
+
+      {/* ---------------- bank transfer details ---------------- */}
+      {!setup && can(me, "settings.manage") && pricing && (
+        <section className={cardCls}>
+          <h2 className="text-sm font-semibold text-zinc-800">
+            Bank transfer details
+          </h2>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            Shown to buyers on the payment page when they pick bank transfer —
+            the account money should land in. Save at least the account number
+            to offer it; clear all three fields to turn bank transfer off.
+          </p>
+          {!bankReady && (
+            <div className="mt-3">
+              <SetupCard file="RUN-THIS-IN-SUPABASE-10.sql" />
+            </div>
+          )}
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <label className={labelCls}>
+              Bank name
+              <input
+                className={inputCls}
+                placeholder="e.g. GTBank"
+                value={fBankName}
+                onChange={(e) => setFBankName(e.target.value)}
+              />
+            </label>
+            <label className={labelCls}>
+              Account number
+              <input
+                className={inputCls}
+                inputMode="numeric"
+                placeholder="0123456789"
+                value={fBankNumber}
+                onChange={(e) => setFBankNumber(e.target.value)}
+              />
+            </label>
+            <label className={labelCls}>
+              Account name
+              <input
+                className={inputCls}
+                placeholder="e.g. Tonlists Ltd"
+                value={fBankHolder}
+                onChange={(e) => setFBankHolder(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busy || !bankReady}
+              onClick={() => void saveBank()}
+              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-brand disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save bank details"}
+            </button>
+            {bankNotice ? (
+              <span className="text-[11px] text-zinc-500">{bankNotice}</span>
+            ) : null}
+          </div>
+        </section>
+      )}
+
+      {/* ---------------- awaiting bank transfer ---------------- */}
+      {can(me, "payments.manage") &&
+        payments.some((p) => p.status === "pending") && (
+          <section className={cardCls}>
+            <h2 className="text-sm font-semibold text-zinc-800">
+              Awaiting bank transfer (
+              {payments.filter((p) => p.status === "pending").length})
+            </h2>
+            <p className="mt-1 text-[11px] text-zinc-500">
+              Check your bank app first — &quot;Mark as received&quot; grants
+              the entitlement instantly and can&apos;t be undone from here.
+            </p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-zinc-200">
+                    <th className={thCls}>When</th>
+                    <th className={thCls}>Buyer</th>
+                    <th className={thCls}>What</th>
+                    <th className={thCls}>Amount</th>
+                    <th className={thCls}>Reference</th>
+                    <th className={`${thCls} text-right`}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments
+                    .filter((p) => p.status === "pending")
+                    .map((row) => (
+                      <tr
+                        key={row.id}
+                        className="border-b border-zinc-100 last:border-0"
+                      >
+                        <td className="px-2 py-1.5 whitespace-nowrap text-zinc-500">
+                          {new Date(row.created_at).toLocaleString("en-NG", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </td>
+                        <td className="max-w-[200px] truncate px-2 py-1.5">
+                          {userEmails[row.user_id] ??
+                            `${row.user_id.slice(0, 8)}…`}
+                        </td>
+                        <td className="px-2 py-1.5">
+                          {PURPOSE_LABEL[row.purpose] ?? row.purpose}
+                          {row.category ? ` · ${row.category}` : ""}
+                          {row.quantity > 1 ? ` ×${row.quantity}` : ""}
+                        </td>
+                        <td className="px-2 py-1.5 whitespace-nowrap font-medium">
+                          {koboToNaira(row.amount_kobo)}
+                        </td>
+                        <td className="px-2 py-1.5 font-mono text-[11px] text-zinc-400">
+                          {row.reference}
+                        </td>
+                        <td className="px-2 py-1.5 text-right">
+                          <button
+                            type="button"
+                            disabled={settling !== null}
+                            onClick={() => void settle(row)}
+                            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:border-brand disabled:opacity-50"
+                          >
+                            {settling === row.id
+                              ? "Settling…"
+                              : "Mark as received"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
       {/* ---------------- recent payments ---------------- */}
       <section className={cardCls}>
