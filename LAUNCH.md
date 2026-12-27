@@ -22,11 +22,10 @@ payments database, 0015) is LIVE in Supabase, 56/56 — B2 (Paystack
 checkout routes + `/admin/payments`) is DONE, 15/15 — and C1–C4 (the
 four product UIs) are BUILT and on a free draft (26 Dec): feature
 buttons + featured-first ordering, the post-form money gate, Go Pro +
-Pro badges, allowance usage. Suite **293/293**, tsc 0, build green,
-eslint 9 pre-existing. ONE thing left before review: Tony runs
-`RUN-THIS-IN-SUPABASE-9.sql` (0016, NOT run yet — the site already
-works without it via fallbacks) → the agent re-runs `test-featured`
-(13 checks) → Tony reviews the draft → ONE `--prod` = Promote 2.**
+Pro badges, allowance usage. `RUN-THIS-IN-SUPABASE-9.sql` (0016) RAN
+26 Dec and `test-featured` is **13/13** — suite **306/306**, tsc 0,
+build green, eslint 9 pre-existing. Remaining: Tony reviews the draft
+→ ONE `--prod` = Promote 2.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -128,11 +127,11 @@ works without it via fallbacks) → the agent re-runs `test-featured`
     `ListingCard`, featured chip on the detail page, and
     **featured-first ordering** on the homepage / `/listings`
     (default sort) / seller page. Ordering uses a new computed column
-    (`0016_featured_order.sql` = `RUN-THIS-IN-SUPABASE-9.sql`, **not
-    run yet**): `listings_featured_rank` is 1 only while a boost is
-    LIVE, so expired boosts drop back automatically — every list has a
-    fallback to plain newest-first until the SQL runs (verified live
-    on the draft)
+    (`0016_featured_order.sql` = `RUN-THIS-IN-SUPABASE-9.sql`, **ran
+    26 Dec**): `listings_featured_rank` is 1 only while a boost is
+    LIVE, so expired boosts drop back automatically — every list still
+    has a fallback to plain newest-first if the function ever goes
+    missing (verified live both before and after the SQL)
   - **C2 posting fees:** the post wizard shows the category fee
     banner + "Pay ₦X" button, and `onSubmit` checks
     `my_posting_state` BEFORE uploading photos and routes through
@@ -149,18 +148,18 @@ works without it via fallbacks) → the agent re-runs `test-featured`
     on every returnTo page (strips params, banner, `router.refresh()`)
   - **New `test-featured.mjs` (13 checks):** computed column, ordering
     before/after a grant, rank values, expiry drop-back, `is_pro_seller`
-    flip, cleanup — SKIPs until RUN-9 runs (then 293 + 13 = **306**).
-    Also fixed a `test-premium` nondeterminism: the fee category was
-    `cats[0]` (drifts with heap order after UPDATEs) and silently
-    skipped a check when it landed on "Services" — now picks the first
-    non-Services category, always 56
+    flip, cleanup — **13/13 GREEN 26 Dec** right after RUN-9 ran
+    (suite **306/306**). Also fixed a `test-premium` nondeterminism:
+    the fee category was `cats[0]` (drifts with heap order after
+    UPDATEs) and silently skipped a check when it landed on "Services"
+    — now picks the first non-Services category, always 56
   - Gate: tsc 0, build green, eslint 9 pre-existing, suite
-    **293/293** + featured SKIP. Draft:
+    **306/306**. Draft:
     `https://6b30798e5f4b1c9c316de697--tonlists.netlify.app`
 - **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
-  (4) C1–C4~~ **ALL BUILT 26 Dec** → (5) Tony runs
-  `RUN-THIS-IN-SUPABASE-9.sql` → (6) re-run `test-featured` →
-  (7) Tony reviews the draft → (8) ONE `--prod` = Promote 2
+  (4) C1–C4 → (5) RUN-9 → (6) test-featured~~ **ALL DONE 26 Dec
+  (56 + 15 + 13)** → (7) Tony reviews the draft → (8) ONE `--prod`
+  = Promote 2
 
 ### ⚠️ PRODUCTION DEPLOYS PAUSED — Netlify credits (confirmed 26 Dec 2026)
 
