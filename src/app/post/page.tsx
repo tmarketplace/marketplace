@@ -144,13 +144,19 @@ export default function PostPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   // C2/C4 — the money gate (0015). At launch every price is ₦0 and the
-  // allowance unlimited, so `gate` stays null-ish and nothing below renders;
-  // once prices are raised the banner offers the exact checkout needed and
-  // the submit path refuses to upload photos before the fee/allowance is
-  // settled.
+  // allowance unlimited, so the banners below show the green "free to
+  // post" line; once prices are raised they offer the exact checkout
+  // needed and the submit path refuses to upload photos before the
+  // fee/allowance is settled.
   const [gate, setGate] = useState<PostingState | null>(null);
   const [pack, setPack] = useState<{ size: number; kobo: number } | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
+
+  // Step-4 promo — an optional "Feature this ad" choice (C1 checkout
+  // path). Off by default; the price rides along with the pack price
+  // from the public premium_settings row.
+  const [promote, setPromote] = useState(false);
+  const [featuredKobo, setFeaturedKobo] = useState<number | null>(null);
 
   const refreshGate = useCallback(async () => {
     const g = await postingState(category);
@@ -166,16 +172,17 @@ export default function PostPage() {
   }, [user, refreshGate]);
 
   // Pack price (public row) — only ever shown when the free allowance is gone.
+  // The featured price rides along for the step-4 promo choice.
   useEffect(() => {
     let cancelled = false;
     supabase
       .from("premium_settings")
-      .select("pack_size, pack_kobo")
+      .select("pack_size, pack_kobo, featured_kobo")
       .maybeSingle()
       .then(({ data }) => {
-        if (!cancelled && data) {
-          setPack({ size: Number(data.pack_size), kobo: Number(data.pack_kobo) });
-        }
+        if (cancelled || !data) return;
+        setPack({ size: Number(data.pack_size), kobo: Number(data.pack_kobo) });
+        setFeaturedKobo(Number(data.featured_kobo));
       });
     return () => {
       cancelled = true;
@@ -631,6 +638,19 @@ export default function PostPage() {
         );
       }
 
+      // Optional promo (step 4): with "Feature this ad" ticked, run its
+      // checkout now that the listing exists. At ₦0 it grants instantly;
+      // a priced feature hands off to the /pay hub (full navigation).
+      // Either way the ad itself is already live, so we land on My ads.
+      if (promote && inserted?.id) {
+        const promo = await startCheckout({
+          purpose: "featured_ad",
+          listingId: inserted.id,
+          returnTo: "/my-ads",
+        });
+        if (promo.status === "checkout") return; // navigating to /pay now
+      }
+
       router.push("/my-ads");
       router.refresh();
     } catch (err) {
@@ -811,6 +831,20 @@ export default function PostPage() {
                     {gate.credits === 1 ? "" : "s"} available
                   </>
                 )}
+              </div>
+            )}
+          {/* Launch state (everything ₦0) — say "free" out loud instead
+              of rendering nothing, and point at the promo choice. */}
+          {gate &&
+            !gate.requires_payment &&
+            !gate.paid_fee_waiting &&
+            gate.fee_kobo === 0 &&
+            gate.allowance === 0 &&
+            gate.credits === 0 && (
+              <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                ✅ <strong>Free to post</strong> — this ad costs nothing.
+                On the last step you can optionally ⭐ Feature it to reach
+                more buyers.
               </div>
             )}
 
@@ -1277,6 +1311,43 @@ export default function PostPage() {
                   publicly. You&apos;ll find it under{" "}
                   <strong>My ads</strong> while it waits.
                 </p>
+
+                {/* Optional promo — Feature this ad (C1 checkout path) */}
+                <label
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition ${
+                    promote
+                      ? "border-brand bg-brand-soft"
+                      : "border-zinc-200 bg-zinc-50 hover:border-brand"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={promote}
+                    onChange={(e) => setPromote(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-zinc-900">
+                      ⭐ Feature this ad
+                      {featuredKobo !== null && (
+                        <>
+                          {" "}
+                          —{" "}
+                          {featuredKobo > 0
+                            ? `${koboToNaira(featuredKobo)} for 30 days`
+                            : "free"}
+                        </>
+                      )}
+                      <span className="ml-1.5 text-xs font-normal text-zinc-400">
+                        (optional)
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-xs text-zinc-500">
+                      Shows it at the top of every list with a Featured
+                      badge. You can also feature it later from My ads.
+                    </span>
+                  </span>
+                </label>
               </div>
             )}
 
@@ -1309,7 +1380,11 @@ export default function PostPage() {
                   disabled={busy}
                   className="btn btn-primary px-6 disabled:opacity-60"
                 >
-                  {busy ? "Publishing…" : "Publish ad — free"}
+                  {busy
+                    ? "Publishing…"
+                    : gate && gate.fee_kobo > 0
+                      ? "Publish ad"
+                      : "Publish ad — free"}
                 </button>
               )}
             </div>

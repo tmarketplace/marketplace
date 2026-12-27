@@ -29,7 +29,12 @@ bank details + a Paystack button, an admin "Mark as received" list on
 `/admin/payments`, a bank-details editor).
 `RUN-THIS-IN-SUPABASE-10.sql` (0017) RAN 27 Dec ("Success. No rows
 returned") and `test-premium` is **59/59**. Tony reviewed the C1–C4
-draft 27 Dec ("perfect") and asked for the transfer option. Suite
+draft 27 Dec ("perfect") and asked for the transfer option. Also27
+Dec: the post wizard now shows a green **"Free to post"** banner when
+everything is ₦0 and offers an optional **⭐ Feature this ad** choice
+on the review step (unticked by default; ticking it runs the feature
+checkout right after publishing — instant at ₦0, the `/pay` hub when
+priced). Suite
 **314/314**, tsc 0, build green (35 routes), eslint 9 pre-existing.
 Remaining: Tony reviews the bank-transfer draft → ONE `--prod` =
 Promote 2.**
@@ -66,7 +71,7 @@ Promote 2.**
 - **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
   9 documented pre-existing problems. Latest free draft (all batches):
-  `https://6b3180ecfc9a846359fd5401--tonlists.netlify.app`
+  `https://6b318c48fc3c6eec32baa617--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony; PARKED by Tony 26 Dec until the final
   launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
@@ -193,12 +198,20 @@ Promote 2.**
     rows returned") — the admin bank-details card loads, the `/pay`
     hub shows details once they're entered on `/admin/payments`, and
     all 3 new test-premium checks pass
+  - **Post wizard promo (27 Dec):** the wizard now says **"Free to
+    post"** out loud (green banner while everything is ₦0 — it used to
+    render nothing) and the publish button drops "— free" once a
+    category fee applies; step 4 gains an optional **⭐ Feature this
+    ad** checkbox (live price from the public `featured_kobo`,
+    unticked by default) that runs the C1 `featured_ad` checkout right
+    after the ad is created — instant grant at ₦0, `/pay` hub when
+    priced; the ad itself is live either way
   - Tests: `test-checkout` 15 → **20/20** (chooser URL, hub renders,
     config endpoint, resume malformed/unknown/503 guards);
     `test-premium` 56 → **59/59**. Gate: tsc 0,
     build green **35 routes**, eslint 9 pre-existing, suite
     **314/314**. Latest draft (all batches):
-    `https://6b3180ecfc9a846359fd5401--tonlists.netlify.app` (homepage /
+    `https://6b318c48fc3c6eec32baa617--tonlists.netlify.app` (homepage /
     listings / post / my-ads / pay-hub / config all 200)
 - **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
   (4) C1–C4 → (5) RUN-9 → (6) test-featured → (7) Tony's review →
