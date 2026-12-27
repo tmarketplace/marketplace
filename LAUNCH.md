@@ -17,10 +17,16 @@ below). The Promote 1 batch (A1 cities + A2 seller profiles + A3
 location deep-links/price guide + A4 city filters + the new admin city
 manager) is built, tested 222/222 and previewed — only A5 (Google
 verification tag) remains, and Tony parked A5 + Phase C (emails) until
-the final launch push (26 Dec). Promote 2 is MOVING: B1 (the payments
-database, 0015) is LIVE in Supabase, 56/56 — B2 (Paystack checkout
-routes + `/admin/payments`) is BUILT, test-checkout 15/15, on a free
-preview (26 Dec) — only C1–C4 product UIs remain before the ONE --prod.**
+the final launch push (26 Dec). Promote 2 is NEARLY DONE: B1 (the
+payments database, 0015) is LIVE in Supabase, 56/56 — B2 (Paystack
+checkout routes + `/admin/payments`) is DONE, 15/15 — and C1–C4 (the
+four product UIs) are BUILT and on a free draft (26 Dec): feature
+buttons + featured-first ordering, the post-form money gate, Go Pro +
+Pro badges, allowance usage. Suite **293/293**, tsc 0, build green,
+eslint 9 pre-existing. ONE thing left before review: Tony runs
+`RUN-THIS-IN-SUPABASE-9.sql` (0016, NOT run yet — the site already
+works without it via fallbacks) → the agent re-runs `test-featured`
+(13 checks) → Tony reviews the draft → ONE `--prod` = Promote 2.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -53,8 +59,8 @@ preview (26 Dec) — only C1–C4 product UIs remain before the ONE --prod.**
   back to a text box so the param is never silently dropped
 - **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
-  9 documented pre-existing problems. Latest free draft:
-  `https://6b30631abb4b2b5a9523dc05--tonlists.netlify.app`
+  9 documented pre-existing problems. Latest free draft (all batches):
+  `https://6b30798e5f4b1c9c316de697--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony; PARKED by Tony 26 Dec until the final
   launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
@@ -115,10 +121,46 @@ preview (26 Dec) — only C1–C4 product UIs remain before the ONE --prod.**
   `eslint.config.mjs` now also ignores `.netlify/**` — deploy output
   polluted `eslint .`), suite **278/278 + 15/15 = 293**. Draft:
   `https://6b30631abb4b2b5a9523dc05--tonlists.netlify.app`
-- **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2~~ **ALL
-  DONE 26 Dec (56/56 + 15/15)** → (4) C1–C4
-  product UIs (featured, per-category fees, Pro badge, ad allowance)
-  → (5) free preview for Tony → (6) ONE `--prod` = Promote 2
+- **C1–C4 — the four product UIs (BUILT 26 Dec, pending SQL + review):**
+  - **C1 featured ads:** `FeatureButton` (owner-only, on My ads rows +
+    the listing page; price read from `premium_settings`, ₦0 at launch
+    grants instantly, shows "Featured until …" after), ⭐ badge on
+    `ListingCard`, featured chip on the detail page, and
+    **featured-first ordering** on the homepage / `/listings`
+    (default sort) / seller page. Ordering uses a new computed column
+    (`0016_featured_order.sql` = `RUN-THIS-IN-SUPABASE-9.sql`, **not
+    run yet**): `listings_featured_rank` is 1 only while a boost is
+    LIVE, so expired boosts drop back automatically — every list has a
+    fallback to plain newest-first until the SQL runs (verified live
+    on the draft)
+  - **C2 posting fees:** the post wizard shows the category fee
+    banner + "Pay ₦X" button, and `onSubmit` checks
+    `my_posting_state` BEFORE uploading photos and routes through
+    `startCheckout({purpose:'post_fee'})` if payment is owed
+  - **C3 Pro seller:** `GoProButton` (My ads header + own seller
+    profile; live price, ₦0 → instant grant, flips to badge),
+    ⭐ Pro chips on the seller page and listing seller card via the
+    public `is_pro_seller` RPC
+  - **C4 ad allowance:** My ads shows "Free ads: used/limit · pack
+    credits" (hidden while unlimited = launch state), the post wizard
+    shows usage + a "Buy a post pack" CTA when the allowance is
+    exhausted (`{purpose:'ad_allowance'}`)
+  - Shared: `PaymentReturn` component handles `?payment=success|failed`
+    on every returnTo page (strips params, banner, `router.refresh()`)
+  - **New `test-featured.mjs` (13 checks):** computed column, ordering
+    before/after a grant, rank values, expiry drop-back, `is_pro_seller`
+    flip, cleanup — SKIPs until RUN-9 runs (then 293 + 13 = **306**).
+    Also fixed a `test-premium` nondeterminism: the fee category was
+    `cats[0]` (drifts with heap order after UPDATEs) and silently
+    skipped a check when it landed on "Services" — now picks the first
+    non-Services category, always 56
+  - Gate: tsc 0, build green, eslint 9 pre-existing, suite
+    **293/293** + featured SKIP. Draft:
+    `https://6b30798e5f4b1c9c316de697--tonlists.netlify.app`
+- **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
+  (4) C1–C4~~ **ALL BUILT 26 Dec** → (5) Tony runs
+  `RUN-THIS-IN-SUPABASE-9.sql` → (6) re-run `test-featured` →
+  (7) Tony reviews the draft → (8) ONE `--prod` = Promote 2
 
 ### ⚠️ PRODUCTION DEPLOYS PAUSED — Netlify credits (confirmed 26 Dec 2026)
 

@@ -182,37 +182,54 @@ async function Results({
 }) {
   const { category, q, location, state, city, condition, purpose, sort, min, max, page = 1 } = query;
 
-  let builder = supabase
-    .from("listings")
-    .select("*", { count: "exact" })
-    .eq("status", "active");
+  // Built twice when needed: the live-boost ordering (0016) only exists
+  // once RUN-THIS-IN-SUPABASE-9.sql has run, so a missing function falls
+  // back to the plain sort instead of failing the page.
+  async function runQuery(tryFeatured: boolean) {
+    let builder = supabase
+      .from("listings")
+      .select("*", { count: "exact" })
+      .eq("status", "active");
 
-  if (category) builder = builder.eq("category", category);
-  if (q) builder = builder.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
-  if (location) builder = builder.ilike("location", `%${location}%`);
-  // Region names may carry a parenthetical the location text doesn't
-  // ("FCT (Abuja)" vs "Abuja, FCT") — match on the base name.
-  if (state) builder = builder.ilike("location", `%${stateSearchTerm(state)}%`);
-  if (city) builder = builder.ilike("location", `%${city}%`);
-  if (condition === "new" || condition === "used") {
-    builder = builder.eq("condition", condition);
+    if (category) builder = builder.eq("category", category);
+    if (q) builder = builder.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
+    if (location) builder = builder.ilike("location", `%${location}%`);
+    // Region names may carry a parenthetical the location text doesn't
+    // ("FCT (Abuja)" vs "Abuja, FCT") — match on the base name.
+    if (state) builder = builder.ilike("location", `%${stateSearchTerm(state)}%`);
+    if (city) builder = builder.ilike("location", `%${city}%`);
+    if (condition === "new" || condition === "used") {
+      builder = builder.eq("condition", condition);
+    }
+    if (
+      category &&
+      isPropertyCategory(categories, category) &&
+      (purpose === "sale" || purpose === "rent")
+    ) {
+      builder = builder.eq("purpose", purpose);
+    }
+    if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
+    if (max && !Number.isNaN(Number(max))) builder = builder.lte("price", Number(max));
+
+    if (sort === "price-asc") builder = builder.order("price", { ascending: true });
+    else if (sort === "price-desc") builder = builder.order("price", { ascending: false });
+    else {
+      // Default sort: live boosts on top, then newest first.
+      if (tryFeatured) {
+        builder = builder.order("listings_featured_rank", { ascending: false });
+      }
+      builder = builder.order("created_at", { ascending: false });
+    }
+
+    const from = (page - 1) * PAGE_SIZE;
+    return builder.range(from, from + PAGE_SIZE - 1);
   }
-  if (
-    category &&
-    isPropertyCategory(categories, category) &&
-    (purpose === "sale" || purpose === "rent")
-  ) {
-    builder = builder.eq("purpose", purpose);
+
+  let result = await runQuery(true);
+  if (result.error && /listings_featured_rank/i.test(result.error.message)) {
+    result = await runQuery(false); // 0016 not run yet
   }
-  if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
-  if (max && !Number.isNaN(Number(max))) builder = builder.lte("price", Number(max));
-
-  if (sort === "price-asc") builder = builder.order("price", { ascending: true });
-  else if (sort === "price-desc") builder = builder.order("price", { ascending: false });
-  else builder = builder.order("created_at", { ascending: false });
-
-  const from = (page - 1) * PAGE_SIZE;
-  const { data: listings, error, count } = await builder.range(from, from + PAGE_SIZE - 1);
+  const { data: listings, error, count } = result;
 
   if (error) {
     return (

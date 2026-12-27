@@ -415,7 +415,11 @@ try {
   // Strip the leftover pack credits first: with credits in hand the seller
   // could legitimately post anywhere, and this section is about the fee.
   await svc.from("entitlements").delete().eq("user_id", sId).eq("kind", "ad_allowance");
-  feeCategory = cats[0]?.name ?? null;
+  // Never "Services": it doubles as the hardcoded free category below, so
+  // pick the first category that isn't it. (cats[0] drifts with physical row
+  // order — every UPDATE moves a row to the end of the heap — which made the
+  // check at line ~446 run or skip at random and the total vary 55 vs 56.)
+  feeCategory = cats.find((c) => c.name !== "Services")?.name ?? cats[0]?.name ?? null;
   await svc.from("categories")
     .update({ post_fee_kobo: 50000 }).eq("name", feeCategory);
 

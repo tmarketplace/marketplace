@@ -5,6 +5,8 @@ import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { timeAgo } from "@/lib/listings";
 import ListingCard from "@/components/ListingCard";
+import GoProButton from "@/components/GoProButton";
+import PaymentReturn from "@/components/PaymentReturn";
 
 type Seller = {
   id: string;
@@ -26,13 +28,21 @@ async function getSeller(id: string): Promise<Seller | null> {
 
 async function getActiveAds(userId: string) {
   // RLS already restricts listings to active rows for the public, so this
-  // never leaks a queued or rejected ad.
-  const { data } = await supabase
-    .from("listings")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .order("created_at", { ascending: false });
+  // never leaks a queued or rejected ad. Live boosts first (0016), with a
+  // fallback to plain newest-first until that migration has run.
+  const run = (tryFeatured: boolean) => {
+    let q = supabase
+      .from("listings")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("status", "active");
+    if (tryFeatured) q = q.order("listings_featured_rank", { ascending: false });
+    return q.order("created_at", { ascending: false });
+  };
+  let { data, error } = await run(true);
+  if (error && /listings_featured_rank/i.test(error.message)) {
+    ({ data, error } = await run(false));
+  }
   return data ?? [];
 }
 
@@ -102,6 +112,12 @@ async function SellerContent({
 
   const ads = await getActiveAds(id);
 
+  // C3: the public Pro badge — entitlement rows stay behind RLS, this RPC
+  // just answers yes/no (0015).
+  const { data: isPro } = await supabase.rpc("is_pro_seller", {
+    p_user_id: id,
+  });
+
   const sellerName = seller.full_name?.trim() || "Tonlists member";
   const initials =
     sellerName
@@ -118,6 +134,7 @@ async function SellerContent({
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
+      <PaymentReturn message="✅ Payment received — you're a Pro seller now." />
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-zinc-500">
         <Link href="/listings" className="hover:text-emerald-700">
           All ads
@@ -146,6 +163,11 @@ async function SellerContent({
                 ✓ Verified
               </span>
             )}
+            {isPro && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                ⭐ Pro seller
+              </span>
+            )}
           </p>
           <p className="mt-1 text-sm text-zinc-600">
             Member since {memberSince}
@@ -163,12 +185,15 @@ async function SellerContent({
           )}
         </div>
 
-        <Link
-          href="/post"
-          className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
-        >
-          Post your own ad
-        </Link>
+        <div className="flex flex-col gap-2 sm:items-end">
+          <GoProButton sellerId={id} />
+          <Link
+            href="/post"
+            className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+          >
+            Post your own ad
+          </Link>
+        </div>
       </header>
 
       <section className="mt-8" aria-label={`${sellerName}'s active ads`}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
@@ -14,6 +14,13 @@ import {
 } from "@/lib/catalog";
 import { imageHash, watermarkImage } from "@/lib/images";
 import { formatPrice } from "@/lib/listings";
+import {
+  koboToNaira,
+  postingState,
+  startCheckout,
+  type PostingState,
+} from "@/lib/payments";
+import PaymentReturn from "@/components/PaymentReturn";
 
 const MAX_PHOTOS = 8;
 const MIN_PHOTOS = 2;
@@ -135,6 +142,45 @@ export default function PostPage() {
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // C2/C4 — the money gate (0015). At launch every price is ₦0 and the
+  // allowance unlimited, so `gate` stays null-ish and nothing below renders;
+  // once prices are raised the banner offers the exact checkout needed and
+  // the submit path refuses to upload photos before the fee/allowance is
+  // settled.
+  const [gate, setGate] = useState<PostingState | null>(null);
+  const [pack, setPack] = useState<{ size: number; kobo: number } | null>(null);
+  const [gateBusy, setGateBusy] = useState(false);
+
+  const refreshGate = useCallback(async () => {
+    const g = await postingState(category);
+    setGate(g);
+    return g;
+  }, [category]);
+
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      await refreshGate();
+    })();
+  }, [user, refreshGate]);
+
+  // Pack price (public row) — only ever shown when the free allowance is gone.
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("premium_settings")
+      .select("pack_size, pack_kobo")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data) {
+          setPack({ size: Number(data.pack_size), kobo: Number(data.pack_kobo) });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locMsg, setLocMsg] = useState<string | null>(null);
@@ -411,6 +457,39 @@ export default function PostPage() {
     scrollTop();
   }
 
+  // C2 — pay the category's posting fee, then come back to this form.
+  async function payFee() {
+    setGateBusy(true);
+    const result = await startCheckout({
+      purpose: "post_fee",
+      category,
+      returnTo: "/post",
+    });
+    setGateBusy(false);
+    if (result.status === "granted") {
+      setNotice("✅ Posting fee covered — publish when ready.");
+      await refreshGate();
+    } else if (result.status !== "checkout") {
+      setNotice(result.error);
+    }
+  }
+
+  // C4 — buy a top-up pack (covers posts in any category).
+  async function buyPack() {
+    setGateBusy(true);
+    const result = await startCheckout({
+      purpose: "ad_allowance",
+      returnTo: "/post",
+    });
+    setGateBusy(false);
+    if (result.status === "granted") {
+      setNotice("✅ Post pack added — you can publish now.");
+      await refreshGate();
+    } else if (result.status !== "checkout") {
+      setNotice(result.error);
+    }
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
@@ -456,6 +535,24 @@ export default function PostPage() {
     }
     if (needsBedrooms && !bedrooms) {
       setError("Please choose the number of bedrooms.");
+      return;
+    }
+
+    // Money gate (0015): checked BEFORE the photo uploads so nobody loses
+    // work to a redirect. At launch every price is ₦0 and this always
+    // passes; once prices are raised it routes through the shared checkout.
+    const fresh = await refreshGate();
+    if (fresh?.requires_payment) {
+      const result = await startCheckout(
+        fresh.fee_kobo > 0
+          ? { purpose: "post_fee", category, returnTo: "/post" }
+          : { purpose: "ad_allowance", returnTo: "/post" },
+      );
+      if (result.status === "granted") {
+        setNotice("✅ Done — publish again to finish.");
+      } else if (result.status !== "checkout") {
+        setError(result.error);
+      }
       return;
     }
 
@@ -640,6 +737,82 @@ export default function PostPage() {
               {notice}
             </div>
           )}
+
+          <PaymentReturn
+            message="✅ Payment received — you can publish now."
+            onReturn={() => {
+              void refreshGate();
+            }}
+          />
+
+          {/* C2/C4 — money gate (renders nothing while everything is free) */}
+          {gate && gate.requires_payment && gate.fee_kobo > 0 && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <p>
+                💳 This category charges{" "}
+                <strong>{koboToNaira(gate.fee_kobo)}</strong> per ad. Pay
+                once, then publish.
+              </p>
+              <button
+                type="button"
+                disabled={gateBusy}
+                onClick={() => void payFee()}
+                className="btn btn-primary mt-2 px-4 py-2 text-xs disabled:opacity-50"
+              >
+                {gateBusy
+                  ? "Working…"
+                  : `Pay ${koboToNaira(gate.fee_kobo)}`}
+              </button>
+            </div>
+          )}
+          {gate && gate.requires_payment && gate.fee_kobo === 0 && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <p>
+                📦 You&apos;ve used all your free ads ({gate.used}/
+                {gate.allowance}).
+                {pack
+                  ? ` A pack of ${pack.size} ads costs ${koboToNaira(pack.kobo)}.`
+                  : ""}
+              </p>
+              <button
+                type="button"
+                disabled={gateBusy}
+                onClick={() => void buyPack()}
+                className="btn btn-primary mt-2 px-4 py-2 text-xs disabled:opacity-50"
+              >
+                {gateBusy
+                  ? "Working…"
+                  : `Buy a post pack${pack && pack.kobo > 0 ? ` — ${koboToNaira(pack.kobo)}` : " — Free"}`}
+              </button>
+            </div>
+          )}
+          {gate && !gate.requires_payment && gate.paid_fee_waiting && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+              ✅ Posting fee paid — publish when you&apos;re ready.
+            </div>
+          )}
+          {gate &&
+            !gate.requires_payment &&
+            !gate.paid_fee_waiting &&
+            (gate.allowance > 0 || gate.credits > 0) && (
+              <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-600">
+                {gate.allowance > 0 && (
+                  <>
+                    Free ads:{" "}
+                    <strong>
+                      {gate.used}/{gate.allowance}
+                    </strong>{" "}
+                    used{gate.credits > 0 ? " · " : ""}
+                  </>
+                )}
+                {gate.credits > 0 && (
+                  <>
+                    {gate.credits} pack credit
+                    {gate.credits === 1 ? "" : "s"} available
+                  </>
+                )}
+              </div>
+            )}
 
           <form onSubmit={onSubmit} className="card p-5 sm:p-6">
             {/* Step 1 — Details */}

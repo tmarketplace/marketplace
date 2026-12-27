@@ -14,6 +14,7 @@ export type Listing = {
   bedrooms?: number | null;
   status: string;
   created_at: string;
+  featured_until?: string | null;
 };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -79,6 +80,15 @@ export function propertySpecs(listing: {
     purposeLabel(listing.purpose),
     bedroomsLabel(listing.bedrooms),
   ].filter((s): s is string => Boolean(s));
+}
+
+/** True while a paid boost is live (C1) — featured ads sit on top of the lists. */
+export function isFeatured(listing: {
+  featured_until?: string | null;
+}): boolean {
+  return (
+    !!listing.featured_until && new Date(listing.featured_until) > new Date()
+  );
 }
 
 export function formatPrice(price: number): string {

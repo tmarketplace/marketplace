@@ -3,10 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
-import { formatPrice, listingImages, propertySpecs, timeAgo } from "@/lib/listings";
+import { formatPrice, isFeatured, listingImages, propertySpecs, timeAgo } from "@/lib/listings";
 import ChatButton from "@/components/ChatButton";
 import ReportButton from "@/components/ReportButton";
 import ImageGallery from "@/components/ImageGallery";
+import FeatureButton from "@/components/FeatureButton";
+import PaymentReturn from "@/components/PaymentReturn";
 
 async function getListing(id: string) {
   // No status filter here: RLS decides who may see what (the public only
@@ -88,7 +90,13 @@ async function ListingContent({
     .eq("user_id", listing.user_id)
     .eq("status", "active");
 
+  // C3: public Pro check (0015) — entitlement rows stay behind RLS.
+  const { data: isPro } = await supabase.rpc("is_pro_seller", {
+    p_user_id: listing.user_id,
+  });
+
   const images = listingImages(listing);
+  const featured = isFeatured(listing);
   const conditionBadge =
     listing.condition === "new" ? "New" : listing.condition === "used" ? "Used" : null;
   const specs = propertySpecs(listing);
@@ -126,6 +134,7 @@ async function ListingContent({
 
   return (
     <>
+      <PaymentReturn message="✅ Payment received — your ad is now featured." />
       {listing.status !== "active" && (
         <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           {listing.status === "pending" &&
@@ -144,6 +153,11 @@ async function ListingContent({
             <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               {listing.category}
             </span>
+            {featured && (
+              <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                ⭐ Featured
+              </span>
+            )}
             {conditionBadge && (
               <span
                 className={`inline-block rounded-full border px-3 py-1 text-xs font-semibold ${
@@ -210,6 +224,11 @@ async function ListingContent({
                     ✓ Verified
                   </span>
                 )}
+                {isPro && (
+                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                    ⭐ Pro seller
+                  </span>
+                )}
               </p>
               <p className="mt-0.5 text-xs text-zinc-500">
                 {memberSince ? `Member since ${memberSince}` : "Tonlists seller"}
@@ -225,6 +244,15 @@ async function ListingContent({
               View profile →
             </span>
           </Link>
+
+          {/* Owner-only boost (C1) — renders nothing for everyone else */}
+          <div className="mt-4">
+            <FeatureButton
+              listingId={listing.id}
+              ownerId={listing.user_id}
+              featuredUntil={listing.featured_until}
+            />
+          </div>
 
           <div className="hidden md:block">
             <ChatButton listing={listing} />

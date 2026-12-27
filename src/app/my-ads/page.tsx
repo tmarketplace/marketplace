@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { formatPrice, listingCoverImage, timeAgo, type Listing } from "@/lib/listings";
+import { postingState } from "@/lib/payments";
+import FeatureButton from "@/components/FeatureButton";
+import GoProButton from "@/components/GoProButton";
+import PaymentReturn from "@/components/PaymentReturn";
 
 type TabKey = "all" | "active" | "pending" | "sold" | "removed";
 
@@ -44,6 +48,16 @@ export default function MyAdsPage() {
   const [fetching, setFetching] = useState(true);
   const [admin, setAdmin] = useState<{ pending: number } | null>(null);
   const [tab, setTab] = useState<TabKey>("all");
+  // Bumped after a payment returns so the list (and its boost buttons)
+  // re-reads fresh rows without touching the fetch effect's shape.
+  const [reloadKey, setReloadKey] = useState(0);
+  // C4: allowance usage — null (renders nothing) while the plan is
+  // unlimited, which is the launch state.
+  const [gate, setGate] = useState<{
+    allowance: number;
+    used: number;
+    credits: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -79,7 +93,24 @@ export default function MyAdsPage() {
         setListings(data ?? []);
         setFetching(false);
       });
-  }, [user]);
+  }, [user, reloadKey]);
+
+  // C4 — free-allowance usage line (0015). my_posting_state needs no
+  // category here; errors (signed out, migration missing) just hide it.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      const g = await postingState();
+      if (cancelled || !g) return;
+      if (g.allowance > 0 || g.credits > 0) {
+        setGate({ allowance: g.allowance, used: g.used, credits: g.credits });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, reloadKey]);
 
   async function markSold(listing: Listing) {
     setStatus(null);
@@ -141,6 +172,7 @@ export default function MyAdsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <GoProButton showStatus />
           {admin && (
             <Link
               href="/admin"
@@ -156,6 +188,12 @@ export default function MyAdsPage() {
         </div>
       </div>
 
+      {/* Coming back from Paystack: banner + fresh rows */}
+      <PaymentReturn
+        message="✅ Payment received — thanks!"
+        onReturn={() => setReloadKey((k) => k + 1)}
+      />
+
       {/* Stats */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Total ads" value={counts.all} />
@@ -163,6 +201,26 @@ export default function MyAdsPage() {
         <StatCard label="In review" value={counts.pending} accent="text-amber-600" />
         <StatCard label="Sold" value={counts.sold} />
       </div>
+
+      {/* C4 — allowance usage (hidden while the plan is unlimited) */}
+      {gate && (gate.allowance > 0 || gate.credits > 0) && (
+        <p className="mt-3 text-xs text-zinc-500">
+          {gate.allowance > 0 && (
+            <>
+              Free ads:{" "}
+              <strong className="text-zinc-700">
+                {gate.used}/{gate.allowance}
+              </strong>{" "}
+              used{gate.credits > 0 ? " · " : ""}
+            </>
+          )}
+          {gate.credits > 0 && (
+            <>
+              {gate.credits} pack credit{gate.credits === 1 ? "" : "s"} available
+            </>
+          )}
+        </p>
+      )}
 
       {status && (
         <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-100 p-3 text-sm text-zinc-700">
@@ -301,6 +359,14 @@ export default function MyAdsPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-2 sm:shrink-0 sm:flex-col">
+                  {listing.status === "active" && (
+                    <FeatureButton
+                      listingId={listing.id}
+                      ownerId={listing.user_id}
+                      featuredUntil={listing.featured_until}
+                      onGranted={() => setReloadKey((k) => k + 1)}
+                    />
+                  )}
                   <Link
                     href={`/my-ads/${listing.id}/edit`}
                     className="btn btn-ghost px-3.5 py-2 text-xs"

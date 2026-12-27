@@ -26,12 +26,23 @@ function categoryIcon(name: string): string {
 async function LatestAds() {
   await connection(); // fresh listings on every request
 
-  const { data: listings } = await supabase
+  // Live boosts first (0016); when that migration hasn't run yet the order
+  // fails and we fall back to plain newest-first.
+  let { data: listings, error } = await supabase
     .from("listings")
     .select("*")
     .eq("status", "active")
+    .order("listings_featured_rank", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(8);
+  if (error) {
+    ({ data: listings, error } = await supabase
+      .from("listings")
+      .select("*")
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .limit(8));
+  }
 
   if (!listings || listings.length === 0) {
     return (
