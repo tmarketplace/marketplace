@@ -17,9 +17,9 @@ below). The Promote 1 batch (A1 cities + A2 seller profiles + A3
 location deep-links/price guide + A4 city filters + the new admin city
 manager) is built, tested 222/222 and previewed — only A5 (Google
 verification tag) remains, and Tony parked A5 + Phase C (emails) until
-the final launch push (26 Dec). Promote 2 has STARTED: B1 (the payments
-database, 0015) is built and waiting only for Tony to run
-RUN-THIS-IN-SUPABASE-8.sql.**
+the final launch push (26 Dec). Promote 2 is MOVING: B1 (the payments
+database, 0015) is LIVE in Supabase and test-premium passes 56/56 —
+B2 (Paystack checkout) is next.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -64,7 +64,7 @@ RUN-THIS-IN-SUPABASE-8.sql.**
   between states / reorder / deactivate / delete, with a state filter
   showing per-state counts. Closes the A1 gap where `admin_save_city`
   and `admin_delete_city` had no UI
-- **B1 — payments database (BUILT, waiting on Tony):**
+- **B1 — payments database (DONE — SQL ran 26 Dec, 56/56):**
   `RUN-THIS-IN-SUPABASE-8.sql` (same bytes as
   `supabase/migrations/0015_premium.sql`) creates:
   `premium_settings` (single row, publicly readable — every price ₦0
@@ -81,14 +81,20 @@ RUN-THIS-IN-SUPABASE-8.sql.**
   (settings.manage, audit-logged), `my_posting_state`,
   `is_pro_seller` (public badge check), new `payments.manage`
   permission (owner automatic + finance role)
-- **`test-premium.mjs` (53 checks)** covers defaults → RLS/permission
+- **`test-premium.mjs` (56 checks)** covers defaults → RLS/permission
   denials → free grants → stacking → admin grant + audit → settlement
   (mismatch / success / idempotent / unknown ref) → all three posting
-  gates → settings round-trip → revoke. It SKIPs until the SQL runs.
-  Gate now: tsc 0, build 30 routes, eslint 9 pre-existing, suite
-  **222/222** (test-premium pending the SQL)
-- **Next in order:** (1) Tony runs RUN-THIS-IN-SUPABASE-8.sql →
-  (2) `node scripts/test-premium.mjs` → (3) B2 = Paystack
+  gates → settings round-trip → revoke. **56/56 GREEN after the SQL
+  ran** (26 Dec) — the first run caught3 real bugs, all fixed in the
+  same file: the grant core's guard rejected nested calls from
+  create_payment_order (now internal-only, EXECUTE revoked from API
+  roles), settle's mismatch `raise` rolled back its own failed-status
+  UPDATE (now returns `{status:'failed'}`, failed = terminal), and the
+  trigger's 1→0 credit decrement violated `quantity > 0` (relaxed to
+  `>= 0`). Gate: tsc 0, build 30 routes, eslint 9 pre-existing,
+  suite **278/278** (167 + 21 + 34 + 56)
+- **Next in order:** ~~(1) run SQL → (2) test-premium~~ **BOTH DONE
+  26 Dec (56/56)** → (3) B2 = Paystack
   `initialize`/`callback` route handlers (verify on return callback, no
   webhook) + `/admin/payments` (pricing card + recent payments + admin
   grant form) + `src/lib/payments.ts` startCheckout helper → (4) C1–C4

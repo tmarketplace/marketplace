@@ -107,7 +107,9 @@ create table if not exists public.entitlements (
   user_id uuid not null references auth.users(id) on delete cascade,
   kind text not null check (kind in ('featured_ad','pro_seller','ad_allowance')),
   listing_id uuid references public.listings(id) on delete cascade,
-  quantity integer not null default 1 check (quantity > 0),
+  -- >= 0: the posting trigger decrements a credit to 0 (exhausted) in
+  -- place; every read filters quantity > 0 anyway.
+  quantity integer not null default 1 check (quantity >= 0),
   expires_at timestamptz,
   source text not null default 'paystack' check (source in ('paystack','admin')),
   payment_id uuid references public.payments(id) on delete set null,
@@ -115,6 +117,12 @@ create table if not exists public.entitlements (
   -- a featured entitlement without an ad is meaningless
   check (kind <> 'featured_ad' or listing_id is not null)
 );
+
+-- Databases that already ran the first version of this file carry the
+-- old ">0" constraint; relax it so credits can be consumed to zero.
+alter table public.entitlements
+  drop constraint if exists entitlements_quantity_check,
+  add constraint entitlements_quantity_check check (quantity >= 0);
 
 create index if not exists entitlements_user_kind_idx
   on public.entitlements (user_id, kind);
@@ -148,9 +156,12 @@ on conflict (role, permission) do nothing;
 -- ============================================================
 -- 5. GRANT CORE — apply_entitlement_grant().
 --    The single place entitlements come into existence, shared by
---    the payment path and the admin-grant fallback.
---    Callable by: SQL editor (no JWT), the service role, or any
---    staff member holding payments.manage. Everyone else is refused.
+--    create_payment_order(), settle_payment_order() and
+--    admin_grant_entitlement() — all three are security-definer
+--    functions doing their own authentication/permission checks
+--    BEFORE calling in. EXECUTE is revoked from the API roles so
+--    nobody can call the core directly and grant themselves things;
+--    the SQL editor (postgres, the function owner) still can.
 -- ============================================================
 create or replace function public.apply_entitlement_grant(
   p_user_id uuid,
@@ -167,19 +178,10 @@ security definer
 set search_path = public
 as $$
 declare
-  -- Role from the JWT claims (null only with no request context at all,
-  -- i.e. the SQL editor / service-role-free server paths).
-  v_role text := coalesce(
-    nullif(current_setting('request.jwt.claim.role', true), ''),
-    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'));
   v_id uuid;
   v_days integer := coalesce(p_days, 30);
   v_base timestamptz;
 begin
-  if v_role is not null and v_role <> 'service_role'
-     and not public.has_permission('payments.manage') then
-    raise exception 'Not authorized to grant entitlements';
-  end if;
   if p_user_id is null then
     raise exception 'user is required';
   end if;
@@ -239,6 +241,12 @@ begin
   return v_id;
 end;
 $$;
+
+-- Lock the core away from the API: only the three security-definer
+-- callers above (running as the function owner) may execute it.
+revoke execute on function public.apply_entitlement_grant(
+  uuid, text, integer, integer, uuid, text, uuid
+) from public, anon, authenticated, service_role;
 
 -- ============================================================
 -- 6. ORDER CREATION — create_payment_order().
@@ -379,11 +387,21 @@ begin
       'reference', p_reference, 'status', 'success', 'already', true);
   end if;
 
+  if v_payment.status = 'failed' then
+    -- Failed orders are terminal (a mismatch marks them failed below).
+    return jsonb_build_object(
+      'reference', p_reference, 'status', 'failed',
+      'error', 'order already failed');
+  end if;
+
   if p_amount_kobo is distinct from v_payment.amount_kobo then
+    -- Return, don't raise: an exception would roll this very UPDATE back.
     update public.payments
        set status = 'failed', raw = p_raw
      where id = v_payment.id;
-    raise exception 'Amount mismatch for %', p_reference;
+    return jsonb_build_object(
+      'reference', p_reference, 'status', 'failed',
+      'error', 'amount mismatch');
   end if;
 
   update public.payments

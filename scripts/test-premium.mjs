@@ -140,6 +140,11 @@ try {
     p_user_id: sId, p_kind: "pro_seller", p_days: 365,
   });
   check("seller cannot grant entitlements", !!sGrant.error, sGrant.error?.message);
+  const sCore = await s.rpc("apply_entitlement_grant", {
+    p_user_id: sId, p_kind: "pro_seller",
+  });
+  check("the grant core is not callable from the API at all",
+    !!sCore.error, sCore.error?.message);
   const sGet = await s.rpc("admin_get_premium_settings");
   check("seller reads no admin pricing", sGet.data == null, JSON.stringify(sGet.data));
   const sSet = await s.rpc("admin_set_premium_settings", { p_pro_kobo: 1 });
@@ -304,8 +309,9 @@ try {
   const mismatch = await svc.rpc("settle_payment_order", {
     p_reference: ref, p_amount_kobo: 1,
   });
-  check("settle with wrong amount fails", !!mismatch.error,
-    mismatch.error?.message);
+  check("settle with wrong amount returns failed",
+    mismatch.data?.status === "failed" && !!mismatch.data?.error,
+    JSON.stringify(mismatch.data ?? mismatch.error));
   const failedRow = (
     await svc.from("payments").select("status").eq("reference", ref).maybeSingle()
   ).data;
