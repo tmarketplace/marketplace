@@ -26,12 +26,13 @@ badges, allowance usage. `RUN-THIS-IN-SUPABASE-9.sql` (0016) RAN 26
 Dec and `test-featured` is **13/13**. 27 Dec: **manual bank transfer**
 added as a second payment method (a `/pay/<reference>` hub showing
 bank details + a Paystack button, an admin "Mark as received" list on
-`/admin/payments`, a bank-details editor) — it needs
-`RUN-THIS-IN-SUPABASE-10.sql` (0017) run in Supabase. Tony reviewed
-the C1–C4 draft 27 Dec ("perfect") and asked for the transfer option.
-Suite **311/311** (the 3 new bank-detail checks SKIP until RUN-10 →
-314 after), tsc 0, build green (35 routes), eslint 9 pre-existing.
-Remaining: RUN-10 → re-test → ONE `--prod` = Promote 2.**
+`/admin/payments`, a bank-details editor).
+`RUN-THIS-IN-SUPABASE-10.sql` (0017) RAN 27 Dec ("Success. No rows
+returned") and `test-premium` is **59/59**. Tony reviewed the C1–C4
+draft 27 Dec ("perfect") and asked for the transfer option. Suite
+**314/314**, tsc 0, build green (35 routes), eslint 9 pre-existing.
+Remaining: Tony reviews the bank-transfer draft → ONE `--prod` =
+Promote 2.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -188,21 +189,22 @@ Remaining: RUN-10 → re-test → ONE `--prod` = Promote 2.**
     **Mark as received** → `settle_payment_order(reference, order's own
     amount)` — `payments.manage`, enforced inside the RPC; wrong amount
     marks the row failed instead
-  - **`RUN-THIS-IN-SUPABASE-10.sql` (0017) NOT YET RUN** — until then
-    the admin card shows an amber SetupCard, the `/pay` hub says "no
-    payment method configured", and the 3 new test-premium checks SKIP
+  - **`RUN-THIS-IN-SUPABASE-10.sql` (0017) RAN 27 Dec** ("Success. No
+    rows returned") — the admin bank-details card loads, the `/pay`
+    hub shows details once they're entered on `/admin/payments`, and
+    all 3 new test-premium checks pass
   - Tests: `test-checkout` 15 → **20/20** (chooser URL, hub renders,
     config endpoint, resume malformed/unknown/503 guards);
-    `test-premium` 56 (+3 bank checks → 59 after RUN-10). Gate: tsc 0,
+    `test-premium` 56 → **59/59**. Gate: tsc 0,
     build green **35 routes**, eslint 9 pre-existing, suite
-    **311/311**. Latest draft (all batches):
+    **314/314**. Latest draft (all batches):
     `https://6b3180ecfc9a846359fd5401--tonlists.netlify.app` (homepage /
     listings / post / my-ads / pay-hub / config all 200)
 - **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
-  (4) C1–C4 → (5) RUN-9 → (6) test-featured → (7) Tony's review~~
-  **ALL DONE 26–27 Dec** → (8) Tony runs **RUN-10** (bank transfer) →
-  (9) re-run `test-premium` (59) → (10) Tony reviews the 27 Dec draft
-  → (11) ONE `--prod` = Promote 2
+  (4) C1–C4 → (5) RUN-9 → (6) test-featured → (7) Tony's review →
+  (8) RUN-10 → (9) test-premium 59~~ **ALL DONE 26–27 Dec** →
+  (10) Tony reviews the bank-transfer draft → (11) ONE `--prod` =
+  Promote 2
 
 ### ⚠️ PRODUCTION DEPLOYS PAUSED — Netlify credits (confirmed 26 Dec 2026)
 
