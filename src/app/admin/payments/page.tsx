@@ -1,0 +1,480 @@
+"use client";
+
+// Payments & pricing — the money side of Promote 2 (0015_premium.sql).
+// Three sections, each gated by its own permission:
+//   - Pricing card (settings.manage): prices live in premium_settings as
+//     integer kobo; the form edits in ₦. Every price is ₦0 at launch and
+//     free_allowance 0 = unlimited — raising them later is just a save.
+//   - Recent payments (payments.view): RLS-scoped rows, last 50.
+//   - Manual grant (payments.manage): the comp/support fallback that
+//     writes the same entitlements Paystack would — audit-logged.
+import { useCallback, useEffect, useState } from "react";
+import { useAdmin } from "@/components/admin/AdminShell";
+import {
+  EmptyCard,
+  GhostButton,
+  NoPermissionCard,
+  NoticeBar,
+  PageHeader,
+  SetupCard,
+} from "@/components/admin/bits";
+import { can, isMissingFn, type AdminUserRow } from "@/lib/admin";
+import { koboToNaira, nairaToKobo } from "@/lib/payments";
+import { supabase } from "@/lib/supabase";
+
+type Pricing = {
+  free_allowance: number;
+  featured_kobo: number;
+  pro_kobo: number;
+  pack_size: number;
+  pack_kobo: number;
+  updated_at?: string;
+};
+
+type PaymentRow = {
+  id: string;
+  created_at: string;
+  purpose: string;
+  amount_kobo: number;
+  status: string;
+  reference: string;
+  user_id: string;
+  category: string | null;
+  quantity: number;
+};
+
+const inputCls =
+  "rounded-lg border border-zinc-300 px-2 py-1.5 text-sm outline-none focus:border-brand bg-white";
+const labelCls = "flex flex-col gap-1 text-[11px] font-medium text-zinc-500";
+const cardCls = "rounded-xl border border-zinc-200 bg-white p-4 shadow-sm";
+const thCls =
+  "px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-400";
+
+const PURPOSE_LABEL: Record<string, string> = {
+  post_fee: "Posting fee",
+  featured_ad: "Featured ad",
+  pro_seller: "Pro seller",
+  ad_allowance: "Ad pack",
+};
+
+const PAY_BADGE: Record<string, string> = {
+  success: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+  pending: "border border-amber-200 bg-amber-50 text-amber-700",
+  failed: "border border-red-200 bg-red-50 text-red-700",
+};
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default function AdminPaymentsPage() {
+  const { me } = useAdmin();
+
+  const [setup, setSetup] = useState(false);
+  const [pricing, setPricing] = useState<Pricing | null>(null);
+  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [userEmails, setUserEmails] = useState<Record<string, string>>({});
+
+  // Pricing form (values kept in ₦ as strings while editing).
+  const [fAllowance, setFAllowance] = useState("0");
+  const [fFeatured, setFFeatured] = useState("0");
+  const [fPro, setFPro] = useState("0");
+  const [fPackSize, setFPackSize] = useState("10");
+  const [fPack, setFPack] = useState("0");
+
+  // Manual-grant form.
+  const [gSearch, setGSearch] = useState("");
+  const [gResults, setGResults] = useState<AdminUserRow[]>([]);
+  const [gUserId, setGUserId] = useState("");
+  const [gKind, setGKind] = useState("pro_seller");
+  const [gDays, setGDays] = useState("30");
+  const [gQuantity, setGQuantity] = useState("10");
+  const [gListingId, setGListingId] = useState("");
+
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc("admin_get_premium_settings");
+    if (isMissingFn(error)) {
+      setSetup(true);
+      return;
+    }
+    if (error) {
+      setNotice(`Could not load pricing: ${error.message}`);
+      return;
+    }
+    const p = data as Pricing | null;
+    if (p) {
+      setPricing(p);
+      setFAllowance(String(p.free_allowance));
+      setFFeatured(String(p.featured_kobo / 100));
+      setFPro(String(p.pro_kobo / 100));
+      setFPackSize(String(p.pack_size));
+      setFPack(String(p.pack_kobo / 100));
+    }
+
+    const { data: rows } = await supabase
+      .from("payments")
+      .select(
+        "id, created_at, purpose, amount_kobo, status, reference, user_id, category, quantity",
+      )
+      .order("created_at", { ascending: false })
+      .limit(50);
+    const list = (rows as PaymentRow[] | null) ?? [];
+    setPayments(list);
+
+    // Buyer names need users.view (finance has payments.view only) —
+    // without it we fall back to short ids in the table.
+    if (can(me, "users.view") && list.length > 0) {
+      const { data: users } = await supabase.rpc("admin_list_users", {
+        p_limit: 500,
+      });
+      const map: Record<string, string> = {};
+      for (const u of (users as AdminUserRow[] | null) ?? []) {
+        if (u.email) map[u.id] = u.email;
+      }
+      setUserEmails(map);
+    }
+  }, [me]);
+
+  useEffect(() => {
+    (async () => {
+      await load();
+    })();
+  }, [load]);
+
+  async function savePricing() {
+    setBusy(true);
+    setNotice(null);
+    const { data, error } = await supabase.rpc("admin_set_premium_settings", {
+      p_free_allowance: Math.max(0, parseInt(fAllowance, 10) || 0),
+      p_featured_kobo: nairaToKobo(fFeatured),
+      p_pro_kobo: nairaToKobo(fPro),
+      p_pack_size: Math.max(1, parseInt(fPackSize, 10) || 1),
+      p_pack_kobo: nairaToKobo(fPack),
+    });
+    setBusy(false);
+    if (error) {
+      setNotice(`Save failed: ${error.message}`);
+      return;
+    }
+    const p = data as Pricing | null;
+    if (p) {
+      setPricing(p);
+      setFFeatured(String(p.featured_kobo / 100));
+      setFPro(String(p.pro_kobo / 100));
+      setFPack(String(p.pack_kobo / 100));
+    }
+    setNotice(
+      "Pricing saved. New prices apply to the next order — already-granted entitlements are untouched.",
+    );
+  }
+
+  async function searchUsers() {
+    setBusy(true);
+    const { data } = await supabase.rpc("admin_list_users", {
+      p_search: gSearch.trim() || null,
+      p_limit: 20,
+    });
+    setGResults((data as AdminUserRow[] | null) ?? []);
+    setBusy(false);
+  }
+
+  async function grant() {
+    if (!gUserId) {
+      setNotice("Search for a user and pick one first.");
+      return;
+    }
+    if (gKind === "featured_ad" && !UUID_RE.test(gListingId.trim())) {
+      setNotice("Featured ads need the ad's UUID (from its /listings/… URL).");
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    const { data, error } = await supabase.rpc("admin_grant_entitlement", {
+      p_user_id: gUserId,
+      p_kind: gKind,
+      p_days: Math.max(0, parseInt(gDays, 10) || 0),
+      p_quantity: Math.max(1, parseInt(gQuantity, 10) || 1),
+      p_listing_id:
+        gKind === "featured_ad" ? gListingId.trim() : null,
+    });
+    setBusy(false);
+    if (error) {
+      setNotice(`Grant failed: ${error.message}`);
+      return;
+    }
+    const res = data as { revoked?: boolean } | null;
+    setNotice(
+      res?.revoked
+        ? "Feature removed from the ad."
+        : `Granted: ${PURPOSE_LABEL[gKind] ?? gKind} for ${
+            gResults.find((u) => u.id === gUserId)?.email ?? "the user"
+          }.`,
+    );
+    if (res?.revoked) setGListingId("");
+  }
+
+  if (!can(me, "payments.view")) {
+    return (
+      <div>
+        <PageHeader title="Payments & pricing" />
+        <NoPermissionCard what="payments" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Payments & pricing">
+        <GhostButton busy={false} onClick={() => void load()}>
+          Refresh
+        </GhostButton>
+      </PageHeader>
+      <NoticeBar text={notice} />
+
+      {setup && <SetupCard file="RUN-THIS-IN-SUPABASE-8.sql" />}
+
+      {!setup && (
+        <p className="text-sm text-zinc-500">
+          Launch state: every price is ₦0, so orders grant instantly without
+          Paystack. Set prices here once the Paystack key is configured —
+          checkout then appears automatically on the public site.
+        </p>
+      )}
+
+      {/* ---------------- pricing card ---------------- */}
+      {!setup && can(me, "settings.manage") && pricing && (
+        <section className={cardCls}>
+          <h2 className="text-sm font-semibold text-zinc-800">
+            Platform pricing
+          </h2>
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+            <label className={labelCls}>
+              Free live ads (0 = unlimited)
+              <input
+                className={inputCls}
+                inputMode="numeric"
+                value={fAllowance}
+                onChange={(e) => setFAllowance(e.target.value)}
+              />
+            </label>
+            <label className={labelCls}>
+              Featured ad (₦ / 30 days)
+              <input
+                className={inputCls}
+                inputMode="decimal"
+                value={fFeatured}
+                onChange={(e) => setFFeatured(e.target.value)}
+              />
+            </label>
+            <label className={labelCls}>
+              Pro seller (₦ / 30 days)
+              <input
+                className={inputCls}
+                inputMode="decimal"
+                value={fPro}
+                onChange={(e) => setFPro(e.target.value)}
+              />
+            </label>
+            <label className={labelCls}>
+              Post pack — ads
+              <input
+                className={inputCls}
+                inputMode="numeric"
+                value={fPackSize}
+                onChange={(e) => setFPackSize(e.target.value)}
+              />
+            </label>
+            <label className={labelCls}>
+              Post pack — price (₦)
+              <input
+                className={inputCls}
+                inputMode="decimal"
+                value={fPack}
+                onChange={(e) => setFPack(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <GhostButton busy={busy} onClick={() => void savePricing()}>
+              {busy ? "Saving…" : "Save pricing"}
+            </GhostButton>
+            <span className="text-[11px] text-zinc-500">
+              {pricing.updated_at
+                ? `Last saved ${new Date(pricing.updated_at).toLocaleString(
+                    "en-NG",
+                  )}`
+                : ""}
+              {" · "}per-category posting fees arrive with the posting-fee UI.
+            </span>
+          </div>
+        </section>
+      )}
+
+      {/* ---------------- recent payments ---------------- */}
+      <section className={cardCls}>
+        <h2 className="text-sm font-semibold text-zinc-800">
+          Recent payments
+        </h2>
+        {payments.length === 0 ? (
+          <div className="mt-3">
+            <EmptyCard>
+              No payments yet. ₦0 orders still land here with status
+              &quot;success&quot; — the trail starts the day prices go live.
+            </EmptyCard>
+          </div>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-zinc-200">
+                  <th className={thCls}>When</th>
+                  <th className={thCls}>Buyer</th>
+                  <th className={thCls}>What</th>
+                  <th className={thCls}>Amount</th>
+                  <th className={thCls}>Status</th>
+                  <th className={thCls}>Reference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="border-b border-zinc-100 last:border-0"
+                  >
+                    <td className="px-2 py-1.5 whitespace-nowrap text-zinc-500">
+                      {new Date(row.created_at).toLocaleString("en-NG", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </td>
+                    <td className="max-w-[200px] truncate px-2 py-1.5">
+                      {userEmails[row.user_id] ??
+                        `${row.user_id.slice(0, 8)}…`}
+                    </td>
+                    <td className="px-2 py-1.5">
+                      {PURPOSE_LABEL[row.purpose] ?? row.purpose}
+                      {row.category ? ` · ${row.category}` : ""}
+                      {row.quantity > 1 ? ` ×${row.quantity}` : ""}
+                    </td>
+                    <td className="px-2 py-1.5 whitespace-nowrap font-medium">
+                      {koboToNaira(row.amount_kobo)}
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                          PAY_BADGE[row.status] ?? "bg-zinc-100 text-zinc-600"
+                        }`}
+                      >
+                        {row.status}
+                      </span>
+                    </td>
+                    <td className="px-2 py-1.5 font-mono text-[11px] text-zinc-400">
+                      {row.reference}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* ---------------- manual grant ---------------- */}
+      {can(me, "payments.manage") && (
+        <section className={cardCls}>
+          <h2 className="text-sm font-semibold text-zinc-800">
+            Grant an entitlement (comps & make-goods)
+          </h2>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            Writes the same entitlement a successful payment would — audit-logged
+            under your account. Featured ad with days = 0 removes the feature.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <input
+              className={`${inputCls} w-full md:max-w-xs`}
+              placeholder="Search buyers by email…"
+              value={gSearch}
+              onChange={(e) => setGSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void searchUsers();
+                }
+              }}
+            />
+            <GhostButton busy={busy} onClick={() => void searchUsers()}>
+              Search
+            </GhostButton>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <label className={`${labelCls} col-span-2`}>
+              User
+              <select
+                className={inputCls}
+                value={gUserId}
+                onChange={(e) => setGUserId(e.target.value)}
+              >
+                <option value="">
+                  {gResults.length
+                    ? "Pick a user…"
+                    : "Search first…"}
+                </option>
+                {gResults.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.email ?? u.id.slice(0, 8)} ({u.ads} ads)
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={labelCls}>
+              Entitlement
+              <select
+                className={inputCls}
+                value={gKind}
+                onChange={(e) => setGKind(e.target.value)}
+              >
+                <option value="pro_seller">Pro seller badge</option>
+                <option value="featured_ad">Featured ad</option>
+                <option value="ad_allowance">Ad-allowance pack</option>
+              </select>
+            </label>
+            <label className={labelCls}>
+              {gKind === "ad_allowance" ? "Ads in pack" : "Days"}
+              <input
+                className={inputCls}
+                inputMode="numeric"
+                value={gKind === "ad_allowance" ? gQuantity : gDays}
+                onChange={(e) =>
+                  gKind === "ad_allowance"
+                    ? setGQuantity(e.target.value)
+                    : setGDays(e.target.value)
+                }
+              />
+            </label>
+            {gKind === "featured_ad" && (
+              <label className={`${labelCls} col-span-2 md:col-span-4`}>
+                Ad UUID (from the ad&apos;s /listings/… URL — days = 0 removes
+                the feature)
+                <input
+                  className={inputCls}
+                  placeholder="00000000-0000-0000-0000-000000000000"
+                  value={gListingId}
+                  onChange={(e) => setGListingId(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+
+          <div className="mt-3">
+            <GhostButton busy={busy} onClick={() => void grant()}>
+              {busy ? "Working…" : "Grant entitlement"}
+            </GhostButton>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

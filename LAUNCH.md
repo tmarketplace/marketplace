@@ -18,8 +18,9 @@ location deep-links/price guide + A4 city filters + the new admin city
 manager) is built, tested 222/222 and previewed — only A5 (Google
 verification tag) remains, and Tony parked A5 + Phase C (emails) until
 the final launch push (26 Dec). Promote 2 is MOVING: B1 (the payments
-database, 0015) is LIVE in Supabase and test-premium passes 56/56 —
-B2 (Paystack checkout) is next.**
+database, 0015) is LIVE in Supabase, 56/56 — B2 (Paystack checkout
+routes + `/admin/payments`) is BUILT, test-checkout 15/15, on a free
+preview (26 Dec) — only C1–C4 product UIs remain before the ONE --prod.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -53,7 +54,7 @@ B2 (Paystack checkout) is next.**
 - **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
   9 documented pre-existing problems. Latest free draft:
-  `https://6b2fea7aa6a0e9468fbcf7ff--tonlists.netlify.app`
+  `https://6b30631abb4b2b5a9523dc05--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony; PARKED by Tony 26 Dec until the final
   launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
@@ -93,11 +94,29 @@ B2 (Paystack checkout) is next.**
   trigger's 1→0 credit decrement violated `quantity > 0` (relaxed to
   `>= 0`). Gate: tsc 0, build 30 routes, eslint 9 pre-existing,
   suite **278/278** (167 + 21 + 34 + 56)
-- **Next in order:** ~~(1) run SQL → (2) test-premium~~ **BOTH DONE
-  26 Dec (56/56)** → (3) B2 = Paystack
-  `initialize`/`callback` route handlers (verify on return callback, no
-  webhook) + `/admin/payments` (pricing card + recent payments + admin
-  grant form) + `src/lib/payments.ts` startCheckout helper → (4) C1–C4
+- **B2 — Paystack routes + payments admin (DONE, built 26 Dec):**
+  `POST /api/paystack/initialize` (session-token auth; the order is
+  priced server-side by `create_payment_order` — ₦0 grants instantly,
+  a real price hands off to Paystack's hosted checkout, graceful 503
+  until `PAYSTACK_SECRET_KEY` exists) and `GET /api/paystack/callback`
+  (verify-on-return server-to-server, settles via
+  `settle_payment_order` amount-checked + idempotent, bounces back to
+  the origin page with `?payment=success|failed`; open-redirect-safe,
+  no webhook). New `/admin/payments` page: pricing card
+  (settings.manage, entered in ₦, stored in kobo), recent-payments
+  table (payments.view, buyer emails when users.view), manual grant
+  form (payments.manage — search users, pro / featured / allowance,
+  days=0 revokes a feature), plus the NAV entry. New
+  `src/lib/payments.ts` (`startCheckout`, `postingState`, kobo
+  helpers) for the C-phase UIs. **`test-checkout.mjs` 15/15** —
+  boots `next start` and checks auth gates, the ₦0 grant + payment row,
+  RPC validation → 400, priced order → 503, callback redirect guards.
+  Gate: tsc 0, build **33 routes**, eslint 9 pre-existing (note:
+  `eslint.config.mjs` now also ignores `.netlify/**` — deploy output
+  polluted `eslint .`), suite **278/278 + 15/15 = 293**. Draft:
+  `https://6b30631abb4b2b5a9523dc05--tonlists.netlify.app`
+- **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2~~ **ALL
+  DONE 26 Dec (56/56 + 15/15)** → (4) C1–C4
   product UIs (featured, per-category fees, Pro badge, ad allowance)
   → (5) free preview for Tony → (6) ONE `--prod` = Promote 2
 
