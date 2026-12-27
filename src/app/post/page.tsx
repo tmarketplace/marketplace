@@ -152,10 +152,11 @@ export default function PostPage() {
   const [pack, setPack] = useState<{ size: number; kobo: number } | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
 
-  // Step-4 promo — an optional "Feature this ad" choice (C1 checkout
-  // path). Off by default; the price rides along with the pack price
-  // from the public premium_settings row.
-  const [promote, setPromote] = useState(false);
+  // Step-4 publish choice (C1 checkout path) — pick EITHER "post for
+  // free" (default) or "⭐ Feature this ad". Picking free never locks
+  // out the promo (the Feature button stays on My ads / listing page).
+  // The price rides along with the pack price from the public row.
+  const [promo, setPromo] = useState<"free" | "feature">("free");
   const [featuredKobo, setFeaturedKobo] = useState<number | null>(null);
 
   const refreshGate = useCallback(async () => {
@@ -638,11 +639,11 @@ export default function PostPage() {
         );
       }
 
-      // Optional promo (step 4): with "Feature this ad" ticked, run its
+      // Promo pick (step 4): with "⭐ Feature this ad" chosen, run its
       // checkout now that the listing exists. At ₦0 it grants instantly;
       // a priced feature hands off to the /pay hub (full navigation).
       // Either way the ad itself is already live, so we land on My ads.
-      if (promote && inserted?.id) {
+      if (promo === "feature" && inserted?.id) {
         const promo = await startCheckout({
           purpose: "featured_ad",
           listingId: inserted.id,
@@ -1312,42 +1313,73 @@ export default function PostPage() {
                   <strong>My ads</strong> while it waits.
                 </p>
 
-                {/* Optional promo — Feature this ad (C1 checkout path) */}
-                <label
-                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition ${
-                    promote
-                      ? "border-brand bg-brand-soft"
-                      : "border-zinc-200 bg-zinc-50 hover:border-brand"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={promote}
-                    onChange={(e) => setPromote(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-zinc-900">
-                      ⭐ Feature this ad
-                      {featuredKobo !== null && (
-                        <>
-                          {" "}
-                          —{" "}
-                          {featuredKobo > 0
-                            ? `${koboToNaira(featuredKobo)} for 30 days`
-                            : "free"}
-                        </>
-                      )}
-                      <span className="ml-1.5 text-xs font-normal text-zinc-400">
-                        (optional)
+                {/* Last-stage pick — free OR promo (either/or). Picking
+                    free never locks out the promo: the ⭐ Feature button
+                    stays on My ads and on the listing page. */}
+                <div className="rounded-2xl border border-zinc-200 p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                    How do you want to publish?
+                  </p>
+                  <div className="mt-2 flex flex-col gap-2">
+                    <label
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                        promo === "free"
+                          ? "border-brand bg-brand-soft"
+                          : "border-zinc-200 bg-white hover:border-brand"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="promo-choice"
+                        checked={promo === "free"}
+                        onChange={() => setPromo("free")}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-zinc-900">
+                          Post for free
+                        </span>
+                        <span className="mt-0.5 block text-xs text-zinc-500">
+                          Your ad goes live at no cost. You can still ⭐
+                          Feature it later from My ads.
+                        </span>
                       </span>
-                    </span>
-                    <span className="mt-0.5 block text-xs text-zinc-500">
-                      Shows it at the top of every list with a Featured
-                      badge. You can also feature it later from My ads.
-                    </span>
-                  </span>
-                </label>
+                    </label>
+                    <label
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                        promo === "feature"
+                          ? "border-brand bg-brand-soft"
+                          : "border-zinc-200 bg-white hover:border-brand"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="promo-choice"
+                        checked={promo === "feature"}
+                        onChange={() => setPromo("feature")}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-zinc-900">
+                          ⭐ Feature this ad
+                          {featuredKobo !== null && (
+                            <>
+                              {" "}
+                              —{" "}
+                              {featuredKobo > 0
+                                ? `${koboToNaira(featuredKobo)} for 30 days`
+                                : "free"}
+                            </>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-zinc-500">
+                          Shows it at the top of every list with a Featured
+                          badge for 30 days.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
               </div>
             )}
 
