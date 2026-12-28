@@ -75,16 +75,22 @@ Top price + days, Pro annual, banner; gated the same way) and Top Ad
 in the manual-grant form. **No schema renames** — everything is
 additive (`featured_kobo` stays the 30-day tier, `pro_kobo` stays
 monthly), so the site and the suite stay green both BEFORE and AFTER
-RUN-11. Migration `0018_product_upgrade.sql` →
-`RUN-THIS-IN-SUPABASE-11.sql` **delivered to the Desktop, NOT YET
-RUN**. Gate: tsc 0, build green (37 routes), eslint 9 pre-existing,
-suite **314/314** — the three new sections (test-premium §17b,
-test-featured §5b, test-checkout §5b) SKIP until RUN-11, then
-auto-activate (target: 314 + ~20 new checks). New draft:
+RUN-11. Migration `0018_product_upgrade.sql` → `RUN-THIS-IN-SUPABASE-11.sql`
+**RAN 28 Dec** — the first attempt failed on `raise exception case …`
+(invalid PL/pgSQL); fixed in `05a6d0d`, validated with libpg-query
+(full SQL parse + PL/pgSQL parse of all 7 functions) before re-running,
+and safe to retry because the file is fully idempotent. Gate after
+RUN-11: tsc 0, build green (37 routes), eslint 9 pre-existing, suite
+**343/343** — the three new sections (test-premium §17b = 22 checks,
+test-featured §5b = 4, test-checkout §5b = 3; +29 total) are live, plus
+one test-checkout assertion fix (the initialize route answers
+`status: "checkout"` with the `/pay` URL for priced orders, not
+`pending`). New draft:
 **https://6b31d363a5f6ebc15b220d9c--tonlists.netlify.app**
-Remaining: Tony runs RUN-11 → new checks activate → review the draft →
-ONE `--prod` on 20 Jan = Promote 1 + Promote 2 + bank transfer +
-wizard promo + this batch, all at once.
+Remaining: Tony sets the new prices on `/admin/payments` (7-day,
+14-day, Top Ad, Banner — annual already seeded at monthly × 10) →
+reviews the draft → ONE `--prod` on 20 Jan = Promote 1 + Promote 2 +
+bank transfer + wizard promo + this batch, all at once.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

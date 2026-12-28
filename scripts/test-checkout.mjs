@@ -244,12 +244,16 @@ try {
     } else {
       const annualPrice = Number(probeRow.pro_annual_kobo ?? 0);
       r = await post({ purpose: "pro_seller", days: 365 }, token);
+      // Priced orders come back as a /pay chooser (or granted at ₦0);
+      // amount and days are asserted on the payment row below.
+      const annualStarted =
+        r.json?.status === "granted" ||
+        (r.json?.status === "checkout" &&
+          typeof r.json?.url === "string" &&
+          r.json.url.startsWith("/pay/"));
       check(
-        "days=365 reaches the server and prices the annual tier",
-        r.status === 200 &&
-          (r.json?.status === "pending" || r.json?.status === "granted") &&
-          r.json?.amount_kobo === annualPrice &&
-          r.json?.days === 365,
+        "days=365 reaches the server and starts the annual purchase",
+        r.status === 200 && annualStarted,
         JSON.stringify(r.json),
       );
       const annRow = (
