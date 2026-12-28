@@ -880,6 +880,44 @@ try {
       anonLive.data?.length === 1,
       JSON.stringify(anonLive.error ?? anonLive.data));
 
+    // 0020: admin delete = 'removed' — the row survives as a tombstone,
+    // gone from every public page (the public policy only exposes
+    // 'active') while the buyer keeps a truthful "Removed" card on
+    // /my-ads instead of a misleading "artwork being prepared".
+    // SKIPs until RUN-THIS-IN-SUPABASE-13.sql lifts the status check.
+    const rm17c = await svc
+      .from("banners")
+      .insert({
+        placement: "homepage",
+        image_path: `test/removed-${stamp}.png`,
+        status: "removed",
+        start_at: new Date(Date.now() - 60000).toISOString(),
+        end_at: new Date(Date.now() + 86400000).toISOString(),
+        buyer_id: sId,
+        payment_id: pay17c?.id ?? null,
+        notes: "test-premium 17c removed",
+      })
+      .select("id")
+      .maybeSingle();
+    if (rm17c.error) {
+      console.log("  SKIP  0020 banner removal (run RUN-THIS-IN-SUPABASE-13.sql)");
+    } else {
+      const rid = rm17c.data?.id ?? zero;
+      const rmAnon = await anon.from("banners").select("id").eq("id", rid);
+      check("removed banner invisible to anon (even in-window)",
+        (rmAnon.data ?? []).length === 0,
+        JSON.stringify(rmAnon.error ?? rmAnon.data));
+      const rmStr = await x.from("banners").select("id").eq("id", rid);
+      check("removed banner invisible to other users",
+        (rmStr.data ?? []).length === 0,
+        JSON.stringify(rmStr.error ?? rmStr.data));
+      const rmOwn = await s.from("banners").select("id, status").eq("id", rid);
+      check("buyer still reads their removed banner",
+        rmOwn.data?.length === 1 && rmOwn.data[0].status === "removed",
+        JSON.stringify(rmOwn.error ?? rmOwn.data));
+      await svc.from("banners").delete().eq("id", rid);
+    }
+
     await svc.from("banners").delete().in("id", [bid17c, pubId]);
   }
 } finally {

@@ -131,6 +131,34 @@ Remaining: Tony reviews the draft → ONE `--prod` on 20 Jan = Promote 1
 + Promote 2 + bank transfer + wizard promo + both four-product
 batches, all at once.
 
+**28 Dec — BANNER DASHBOARD FIXES (review round 3; RUN-13 PENDING):**
+Tony's review: the "Your banner ads" card never changed state — it
+stayed on *Artwork being prepared* after he activated a banner, and
+after Delete it still showed. Diagnosis against the live DB found
+three real bugs: **(1)** the banners table was empty because uploads
+were never linked to a buyer/payment (the dashboard can only show
+what it can join); **(2)** Delete hard-deleted the row, destroying the
+link so the card snapped back to "Artwork being prepared"; **(3)** an
+admin's My ads showed *other people's* banner payments — the My ads
+query forgot `user_id = me`, and RLS rightly lets `payments.view`
+staff read every payment. Fixes on the draft: My ads banner payments
+are now filtered to the signed-in user; `/admin/banners` auto-primes
+the form with the **oldest unfulfilled banner payment** (buyer +
+payment + reference in Notes — uploading links itself, re-primes
+after every upload, the `?payment=` shortcut still wins); Delete is
+now a tombstone via `0020_banner_lifecycle.sql` — `status = 'removed'`
+disappears from every page (the public policy only ever exposes
+`active`) while the buyer keeps a truthful card: **"Removed — this
+banner is no longer running"**. Pre-RUN-13, Delete falls back to the
+old hard delete. **`RUN-THIS-IN-SUPABASE-13.sql` PENDING** (one
+check-constraint change, pgcheck-validated, idempotent). Gate: tsc 0,
+build green (37 routes), eslint 9, test-premium **89/89** with the
+0020 trio SKIPped (removed banner: anon sees nothing, stranger sees
+nothing, buyer still reads it) → after RUN-13 it's **92/92** and the
+suite **354/354**. Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app**
+Remaining: RUN-13 → Tony reviews the draft → ONE `--prod` on 20 Jan.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table

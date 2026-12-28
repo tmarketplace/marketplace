@@ -56,6 +56,15 @@ function bannerState(b: MyBanner): {
     b.placement === "homepage"
       ? "Homepage"
       : `Category${b.category ? ` · ${b.category}` : ""}`;
+  if (b.status === "removed") {
+    // Admin deleted it (0020): gone from every page, but the buyer
+    // still gets a truthful card instead of "artwork being prepared".
+    return {
+      label: "Removed",
+      cls: "border border-red-200 bg-red-50 text-red-600",
+      detail: `This banner is no longer running · ${where}`,
+    };
+  }
   if (b.status === "paused") {
     return {
       label: "Paused",
@@ -214,6 +223,10 @@ export default function MyAdsPage() {
         .from("payments")
         .select("id, reference, status, amount_kobo, created_at")
         .eq("purpose", "banner_ad")
+        // Own rows only: RLS lets payments.view staff read EVERY payment,
+        // so without this an admin's My ads would show other people's
+        // banner purchases as their own.
+        .eq("user_id", user.id)
         .in("status", ["success", "pending"])
         .order("created_at", { ascending: false });
       if (cancelled) return;

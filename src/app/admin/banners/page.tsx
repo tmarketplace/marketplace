@@ -109,6 +109,8 @@ export default function AdminBannersPage() {
           ? "id, placement, category, image_path, link_url, start_at, end_at, status, notes, created_at, buyer_id, payment_id"
           : "id, placement, category, image_path, link_url, start_at, end_at, status, notes, created_at",
       )
+      // 0020 tombstones stay out of the list — Delete means gone.
+      .neq("status", "removed")
       .order("created_at", { ascending: false });
     if (error) {
       if (error.message.includes("banners")) {
@@ -124,6 +126,57 @@ export default function AdminBannersPage() {
     setRows((data as unknown as BannerRow[]) ?? []);
   }, []);
 
+  // 0019 — candidates for the buyer/payment selects, plus the
+  // auto-default: the OLDEST banner payment nobody has fulfilled yet.
+  // With a payment waiting, uploading the creative links itself — the
+  // buyer's dashboard then shows the live status and expiry. Explicit
+  // "No buyer linked" still wins (createBanner only sends what's set).
+  // Re-run after every upload so the next creative primes itself too.
+  // Failures (pre-RUN-12 columns, missing users.view) leave the
+  // selects empty — same fallbacks as the Payments page.
+  async function applyLinkDefaults() {
+    const { data: bp } = await supabase
+      .from("payments")
+      .select("id, user_id, reference, amount_kobo, created_at")
+      .eq("purpose", "banner_ad")
+      .eq("status", "success")
+      .order("created_at", { ascending: false });
+    setBannerPays((bp as BannerPay[] | null) ?? []);
+    const { data: linked } = await supabase
+      .from("banners")
+      .select("payment_id")
+      .not("payment_id", "is", null);
+    const linkedIds = ((linked as { payment_id: string }[] | null) ?? []).map(
+      (r) => r.payment_id,
+    );
+    setLinkedPayIds(linkedIds);
+    const { data: users } = await supabase.rpc("admin_list_users", {
+      p_limit: 500,
+    });
+    const map: Record<string, string> = {};
+    for (const u of (users as { id: string; email: string | null }[] | null) ??
+      []) {
+      if (u.email) map[u.id] = u.email;
+    }
+    setUserEmails(map);
+
+    const unfulfilled = ((bp as BannerPay[] | null) ?? []).filter(
+      (p) => !linkedIds.includes(p.id),
+    );
+    const oldest = unfulfilled[unfulfilled.length - 1]; // newest first
+    if (oldest) {
+      setBuyerId((prev) => prev || oldest.user_id);
+      setPaymentId((prev) => prev || oldest.id);
+      setNotes((prev) =>
+        prev.trim()
+          ? prev
+          : `${oldest.reference} · ${
+              map[oldest.user_id] ?? oldest.user_id.slice(0, 8)
+            }`,
+      );
+    }
+  }
+
   useEffect(() => {
     (async () => {
       await load();
@@ -132,57 +185,36 @@ export default function AdminBannersPage() {
         .select("name")
         .order("name");
       setCategories(((cats as { name: string }[] | null) ?? []).map((c) => c.name));
-
-      // 0019 — candidates for the buyer/payment selects: every settled
-      // banner payment, who paid it, and which already have a creative.
-      // Failures (pre-RUN-12 columns, missing users.view) just leave
-      // the selects empty — same fallbacks as the Payments page.
-      const { data: bp } = await supabase
-        .from("payments")
-        .select("id, user_id, reference, amount_kobo, created_at")
-        .eq("purpose", "banner_ad")
-        .eq("status", "success")
-        .order("created_at", { ascending: false });
-      setBannerPays((bp as BannerPay[] | null) ?? []);
-      const { data: linked } = await supabase
-        .from("banners")
-        .select("payment_id")
-        .not("payment_id", "is", null);
-      setLinkedPayIds(
-        ((linked as { payment_id: string }[] | null) ?? []).map(
-          (r) => r.payment_id,
-        ),
-      );
-      const { data: users } = await supabase.rpc("admin_list_users", {
-        p_limit: 500,
-      });
-      const map: Record<string, string> = {};
-      for (const u of (users as { id: string; email: string | null }[] | null) ??
-        []) {
-        if (u.email) map[u.id] = u.email;
-      }
-      setUserEmails(map);
+      await applyLinkDefaults();
     })();
   }, [load]);
 
   // Fulfilled from /admin/payments — the "Upload creative →" link on a
   // settled banner payment lands here with ?payment=<id>, preselecting
-  // the buyer and the payment so the upload is one click.
+  // the buyer and the payment so the upload is one click. Sets Notes
+  // too: whichever effect wins the race, the reference matches the
+  // payment on screen.
   useEffect(() => {
     const pid = new URLSearchParams(window.location.search).get("payment");
     if (!pid) return;
     (async () => {
       const { data } = await supabase
         .from("payments")
-        .select("id, user_id")
+        .select("id, user_id, reference")
         .eq("id", pid)
         .maybeSingle();
       if (data) {
         setBuyerId(data.user_id);
         setPaymentId(data.id);
+        // Unconditional: this link is the explicit intent, so its
+        // reference must win over any auto-defaulted Notes. Re-runs
+        // once userEmails arrives and upgrades the id to an address.
+        setNotes(
+          `${data.reference} · ${userEmails[data.user_id] ?? data.user_id.slice(0, 8)}`,
+        );
       }
     })();
-  }, []);
+  }, [userEmails]);
 
   // 0019 — choosing a buyer defaults the payment to their newest
   // banner order nobody has fulfilled yet: the happy path is one select.
@@ -278,6 +310,9 @@ export default function AdminBannersPage() {
         "Banner published — it's live now (or from its start date), and shows on the buyer's My ads dashboard.",
       );
       await load();
+      // Re-prime: if another banner payment is still waiting, the form
+      // picks it up for the next upload.
+      await applyLinkDefaults();
     } finally {
       setBusy(false);
     }
@@ -307,20 +342,30 @@ export default function AdminBannersPage() {
   async function remove(b: BannerRow) {
     if (
       !confirm(
-        `Delete this ${b.placement} banner? The image is removed too — this cannot be undone.`,
+        `Delete this ${b.placement} banner? It disappears from every page immediately and the buyer's dashboard shows it as "Removed". The image is deleted — this cannot be undone.`,
       )
     ) {
       return;
     }
     setBusy(true);
     setNotice(null);
-    const { error } = await supabase.from("banners").delete().eq("id", b.id);
+    // 0020: keep the row as a tombstone so the buyer who paid still
+    // gets a truthful card ("Removed") instead of "artwork being
+    // prepared". Before RUN-13 the status check refuses 'removed' —
+    // fall back to the old hard delete so Delete keeps working.
+    let { error } = await supabase
+      .from("banners")
+      .update({ status: "removed" })
+      .eq("id", b.id);
+    if (error) {
+      ({ error } = await supabase.from("banners").delete().eq("id", b.id));
+    }
     if (!error) {
       // Best effort: the row is the source of truth, the file is not.
       await supabase.storage.from("banners").remove([b.image_path]);
     }
     setBusy(false);
-    setNotice(error ? `Delete failed: ${error.message}` : "Banner deleted.");
+    setNotice(error ? `Delete failed: ${error.message}` : "Banner removed.");
     if (!error) await load();
   }
 
