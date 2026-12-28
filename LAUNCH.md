@@ -35,17 +35,18 @@ everything is ₦0 and makes the last step an **either/or pick — Post
 for free** (default) or **⭐ Feature this ad** (picking free keeps the
 promo available later from My ads; choosing feature runs the feature
 checkout right after publishing — instant at ₦0, the `/pay` hub when
-priced). Only an explicit **Publish** click can publish — Enter /
-implicit form submission is blocked and the button mirrors the pick
-("Publish ad — free" vs "Publish ad & ⭐ Feature — ₦1,000"). Tony
+priced). The wizard **waits for an explicit pick** — nothing is
+preselected, Publish stays disabled ("Choose how to publish") until
+the owner chooses free or ⭐ — and only an explicit Publish click can
+publish (Enter / implicit submission blocked; the button mirrors the
+pick: "Publish ad — free" vs "Publish ad & ⭐ Feature — ₦1,000"). Tony
 raised prices on `/admin/payments` 27 Dec (feature ₦1,000 · pro
-₦2,000 · pack of 5 ₦5,000) and must still enter **bank details** there
-(still NULL — a priced `/pay` order can't be settled without them).
+₦2,000 · pack of 5 ₦5,000) and entered his bank details (UK ·
+00998888 · Tonlists), so the paid path works end to end.
 `test-premium`/`test-checkout` now stash & restore the live pricing
 row instead of resetting it to zeros. Suite
 **314/314**, tsc 0, build green (35 routes), eslint 9 pre-existing.
-Remaining: Tony enters his bank details → reviews the draft → ONE
-`--prod` = Promote 2.**
+Remaining: Tony reviews the draft → ONE `--prod` = Promote 2.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -79,7 +80,7 @@ Remaining: Tony enters his bank details → reviews the draft → ONE
 - **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
   9 documented pre-existing problems. Latest free draft (all batches):
-  `https://6b31adfde44a4bed082a6d13--tonlists.netlify.app`
+  `https://6b31b448fd0a5b6bea5421fb--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony; PARKED by Tony 26 Dec until the final
   launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
@@ -209,14 +210,16 @@ Remaining: Tony enters his bank details → reviews the draft → ONE
   - **Post wizard promo (27 Dec):** the wizard now says **"Free to
     post"** out loud (green banner while everything is ₦0 — it used to
     render nothing) and the publish button drops "— free" once a
-    category fee applies; step 4 is now an **either/or pick** — **Post
-    for free** (default; its sub-text promises the promo stays
-    available from My ads) vs **⭐ Feature this ad** (live price from
-    the public `featured_kobo`) — choosing feature runs the C1
-    `featured_ad` checkout right after the ad is created — instant
-    grant at ₦0, `/pay` hub when priced; the ad itself is live either
-    way — and only an explicit Publish click publishes: Enter /
-    implicit submission is blocked, the button mirrors the pick
+    category fee applies; step 4 is an **either/or pick** with **no
+    default** — the wizard waits: Publish is disabled and reads
+    "Choose how to publish" until the owner actively picks **Post for
+    free** (sub-text promises the promo stays available from My ads) or
+    **⭐ Feature this ad** (live price from the public `featured_kobo`)
+    — choosing feature runs the C1 `featured_ad` checkout right after
+    the ad is created — instant grant at ₦0, `/pay` hub when priced;
+    the ad itself is live either way — and only an explicit Publish
+    click publishes: Enter / implicit submission is blocked, the button
+    mirrors the pick
   - **Tests respect raised prices (27 Dec):** Tony raised prices on
     `/admin/payments` (feature ₦1,000 · pro ₦2,000 · pack 5 ₦5,000) —
     `test-premium`/`test-checkout` stash the live `premium_settings`
@@ -227,7 +230,7 @@ Remaining: Tony enters his bank details → reviews the draft → ONE
     `test-premium` 56 → **59/59**. Gate: tsc 0,
     build green **35 routes**, eslint 9 pre-existing, suite
     **314/314**. Latest draft (all batches):
-    `https://6b31adfde44a4bed082a6d13--tonlists.netlify.app` (homepage /
+    `https://6b31b448fd0a5b6bea5421fb--tonlists.netlify.app` (homepage /
     listings / post / my-ads / pay-hub / config all 200)
 - **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
   (4) C1–C4 → (5) RUN-9 → (6) test-featured → (7) Tony's review →

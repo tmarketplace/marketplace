@@ -152,11 +152,13 @@ export default function PostPage() {
   const [pack, setPack] = useState<{ size: number; kobo: number } | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
 
-  // Step-4 publish choice (C1 checkout path) — pick EITHER "post for
-  // free" (default) or "⭐ Feature this ad". Picking free never locks
-  // out the promo (the Feature button stays on My ads / listing page).
-  // The price rides along with the pack price from the public row.
-  const [promo, setPromo] = useState<"free" | "feature">("free");
+  // Step-4 publish choice (C1 checkout path) — the wizard WAITS for an
+  // explicit pick: nothing preselected, Publish disabled until the
+  // owner actively chooses "post for free" or "⭐ Feature this ad".
+  // Picking free never locks out the promo (the Feature button stays
+  // on My ads / the listing page). The price rides along with the
+  // pack price from the public row.
+  const [promo, setPromo] = useState<"free" | "feature" | null>(null);
   const [featuredKobo, setFeaturedKobo] = useState<number | null>(null);
 
   const refreshGate = useCallback(async () => {
@@ -503,6 +505,16 @@ export default function PostPage() {
     if (!user) return;
     setError(null);
     setNotice(null);
+
+    // The publish choice is required — nothing goes out until the owner
+    // has actively picked free or ⭐ Feature (defence in depth: the
+    // Publish button is already disabled until they do).
+    if (!promo) {
+      setError(
+        "Pick how you want to publish: Post for free or ⭐ Feature this ad.",
+      );
+      return;
+    }
 
     const parsedPrice = Number(price);
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
@@ -1426,20 +1438,22 @@ export default function PostPage() {
               ) : (
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || promo === null}
                   className="btn btn-primary px-6 disabled:opacity-60"
                 >
                   {busy
                     ? "Publishing…"
-                    : promo === "feature"
-                      ? `Publish ad & ⭐ Feature — ${
-                          featuredKobo && featuredKobo > 0
-                            ? koboToNaira(featuredKobo)
-                            : "free"
-                        }`
-                      : gate && gate.fee_kobo > 0
-                        ? "Publish ad"
-                        : "Publish ad — free"}
+                    : promo === null
+                      ? "Choose how to publish"
+                      : promo === "feature"
+                        ? `Publish ad & ⭐ Feature — ${
+                            featuredKobo && featuredKobo > 0
+                              ? koboToNaira(featuredKobo)
+                              : "free"
+                          }`
+                        : gate && gate.fee_kobo > 0
+                          ? "Publish ad"
+                          : "Publish ad — free"}
                 </button>
               )}
             </div>
