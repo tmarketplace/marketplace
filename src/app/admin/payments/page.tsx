@@ -9,6 +9,7 @@
 //   - Manual grant (payments.manage): the comp/support fallback that
 //     writes the same entitlements Paystack would — audit-logged.
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useAdmin } from "@/components/admin/AdminShell";
 import {
   EmptyCard,
@@ -697,6 +698,15 @@ export default function AdminPaymentsPage() {
                     </td>
                     <td className="px-2 py-1.5 font-mono text-[11px] text-zinc-400">
                       {row.reference}
+                      {row.purpose === "banner_ad" &&
+                        row.status === "success" && (
+                          <Link
+                            href={`/admin/banners?payment=${row.id}`}
+                            className="mt-0.5 block font-sans text-[11px] font-semibold text-emerald-700 hover:underline"
+                          >
+                            Upload creative →
+                          </Link>
+                        )}
                     </td>
                   </tr>
                 ))}

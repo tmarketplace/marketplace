@@ -20,6 +20,7 @@ import {
   SetupCard,
 } from "@/components/admin/bits";
 import { can } from "@/lib/admin";
+import { koboToNaira } from "@/lib/payments";
 import { supabase } from "@/lib/supabase";
 
 type BannerRow = {
@@ -32,6 +33,18 @@ type BannerRow = {
   end_at: string | null;
   status: string;
   notes: string | null;
+  created_at: string;
+  // 0019 — present only after RUN-12; load() probes for them.
+  buyer_id?: string | null;
+  payment_id?: string | null;
+};
+
+// A settled banner payment the admin can attach a creative to.
+type BannerPay = {
+  id: string;
+  user_id: string;
+  reference: string;
+  amount_kobo: number;
   created_at: string;
 };
 
@@ -73,12 +86,28 @@ export default function AdminBannersPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [notes, setNotes] = useState("");
+  // 0019 — link the creative to the buyer + the payment it fulfils so
+  // it lights up on their "Your banner ads" dashboard. The whole
+  // linking UI stays hidden until RUN-12 has added the columns.
+  const [canLink, setCanLink] = useState(false);
+  const [bannerPays, setBannerPays] = useState<BannerPay[]>([]);
+  const [userEmails, setUserEmails] = useState<Record<string, string>>({});
+  const [linkedPayIds, setLinkedPayIds] = useState<string[]>([]);
+  const [buyerId, setBuyerId] = useState("");
+  const [paymentId, setPaymentId] = useState("");
 
   const load = useCallback(async () => {
+    // 0019 columns only exist after RUN-12 — probe first so a pre-RUN-12
+    // database keeps loading (and inserting) the original shape.
+    const probe = await supabase.from("banners").select("buyer_id").limit(1);
+    const link = !probe.error;
+    setCanLink(link);
     const { data, error } = await supabase
       .from("banners")
       .select(
-        "id, placement, category, image_path, link_url, start_at, end_at, status, notes, created_at",
+        link
+          ? "id, placement, category, image_path, link_url, start_at, end_at, status, notes, created_at, buyer_id, payment_id"
+          : "id, placement, category, image_path, link_url, start_at, end_at, status, notes, created_at",
       )
       .order("created_at", { ascending: false });
     if (error) {
@@ -89,7 +118,10 @@ export default function AdminBannersPage() {
       }
       return;
     }
-    setRows((data as BannerRow[]) ?? []);
+    // The conditional select string defeats supabase-js's type-level
+    // parser (it can't parse a union of two literal shapes) — the
+    // runtime rows are BannerRow either way.
+    setRows((data as unknown as BannerRow[]) ?? []);
   }, []);
 
   useEffect(() => {
@@ -100,8 +132,91 @@ export default function AdminBannersPage() {
         .select("name")
         .order("name");
       setCategories(((cats as { name: string }[] | null) ?? []).map((c) => c.name));
+
+      // 0019 — candidates for the buyer/payment selects: every settled
+      // banner payment, who paid it, and which already have a creative.
+      // Failures (pre-RUN-12 columns, missing users.view) just leave
+      // the selects empty — same fallbacks as the Payments page.
+      const { data: bp } = await supabase
+        .from("payments")
+        .select("id, user_id, reference, amount_kobo, created_at")
+        .eq("purpose", "banner_ad")
+        .eq("status", "success")
+        .order("created_at", { ascending: false });
+      setBannerPays((bp as BannerPay[] | null) ?? []);
+      const { data: linked } = await supabase
+        .from("banners")
+        .select("payment_id")
+        .not("payment_id", "is", null);
+      setLinkedPayIds(
+        ((linked as { payment_id: string }[] | null) ?? []).map(
+          (r) => r.payment_id,
+        ),
+      );
+      const { data: users } = await supabase.rpc("admin_list_users", {
+        p_limit: 500,
+      });
+      const map: Record<string, string> = {};
+      for (const u of (users as { id: string; email: string | null }[] | null) ??
+        []) {
+        if (u.email) map[u.id] = u.email;
+      }
+      setUserEmails(map);
     })();
   }, [load]);
+
+  // Fulfilled from /admin/payments — the "Upload creative →" link on a
+  // settled banner payment lands here with ?payment=<id>, preselecting
+  // the buyer and the payment so the upload is one click.
+  useEffect(() => {
+    const pid = new URLSearchParams(window.location.search).get("payment");
+    if (!pid) return;
+    (async () => {
+      const { data } = await supabase
+        .from("payments")
+        .select("id, user_id")
+        .eq("id", pid)
+        .maybeSingle();
+      if (data) {
+        setBuyerId(data.user_id);
+        setPaymentId(data.id);
+      }
+    })();
+  }, []);
+
+  // 0019 — choosing a buyer defaults the payment to their newest
+  // banner order nobody has fulfilled yet: the happy path is one select.
+  function pickBuyer(uid: string) {
+    setBuyerId(uid);
+    const mine = bannerPays.filter(
+      (p) => p.user_id === uid && !linkedPayIds.includes(p.id),
+    );
+    const chosen = mine[0] ?? bannerPays.find((p) => p.user_id === uid);
+    setPaymentId(chosen?.id ?? "");
+    if (chosen && !notes.trim()) {
+      setNotes(
+        `${chosen.reference} · ${
+          userEmails[chosen.user_id] ?? chosen.user_id.slice(0, 8)
+        }`,
+      );
+    }
+  }
+
+  // Choosing a payment implies its buyer, and drops the reference into
+  // Notes when it's still empty.
+  function pickPayment(pid: string) {
+    setPaymentId(pid);
+    const p = bannerPays.find((x) => x.id === pid);
+    if (!p) return;
+    setBuyerId((prev) => prev || p.user_id);
+    if (!notes.trim()) {
+      setNotes(
+        `${p.reference} · ${
+          userEmails[p.user_id] ?? p.user_id.slice(0, 8)
+        }`,
+      );
+    }
+  }
 
   async function createBanner() {
     if (!file) {
@@ -141,6 +256,10 @@ export default function AdminBannersPage() {
         end_at: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : null,
         notes: notes.trim() || null,
         created_by: data.user?.id ?? null,
+        // 0019 — only sent once RUN-12 has added the columns, so a
+        // pre-RUN-12 database still saves the original shape.
+        ...(canLink && buyerId ? { buyer_id: buyerId } : {}),
+        ...(canLink && paymentId ? { payment_id: paymentId } : {}),
       });
       if (error) {
         await supabase.storage.from("banners").remove([path]); // no orphans
@@ -153,7 +272,11 @@ export default function AdminBannersPage() {
       setStartDate("");
       setEndDate("");
       setNotes("");
-      setNotice("Banner published — it's live now (or from its start date).");
+      setBuyerId("");
+      setPaymentId("");
+      setNotice(
+        "Banner published — it's live now (or from its start date), and shows on the buyer's My ads dashboard.",
+      );
       await load();
     } finally {
       setBusy(false);
@@ -230,6 +353,9 @@ export default function AdminBannersPage() {
             under Payments) — this page places the creative. Upload wide
             artwork (PNG/JPG, up to 2 MB; ~1200×300 works well), pick where
             it shows, and it goes live immediately or on its start date.
+            Link the buyer below and the banner also appears on their
+            &ldquo;Your banner ads&rdquo; dashboard with its status and
+            expiry.
           </p>
           <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
             <label className={labelCls}>
@@ -299,6 +425,45 @@ export default function AdminBannersPage() {
                 onChange={(e) => setEndDate(e.target.value)}
               />
             </label>
+            {canLink && (
+              <>
+                <label className={labelCls}>
+                  Buyer (optional — shows on their dashboard)
+                  <select
+                    className={inputCls}
+                    value={buyerId}
+                    onChange={(e) => pickBuyer(e.target.value)}
+                  >
+                    <option value="">No buyer linked</option>
+                    {[...new Set(bannerPays.map((p) => p.user_id))].map(
+                      (uid) => (
+                        <option key={uid} value={uid}>
+                          {userEmails[uid] ?? `${uid.slice(0, 8)}…`}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label className={labelCls}>
+                  Payment fulfilled (optional)
+                  <select
+                    className={inputCls}
+                    value={paymentId}
+                    onChange={(e) => pickPayment(e.target.value)}
+                  >
+                    <option value="">No payment linked</option>
+                    {bannerPays
+                      .filter((p) => !buyerId || p.user_id === buyerId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.reference} · {koboToNaira(p.amount_kobo)}
+                          {linkedPayIds.includes(p.id) ? " · fulfilled" : ""}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label className={`${labelCls} md:col-span-3`}>
               Notes — who bought it / payment reference
               <input
@@ -341,6 +506,7 @@ export default function AdminBannersPage() {
                     <th className={thCls}>Banner</th>
                     <th className={thCls}>Shows on</th>
                     <th className={thCls}>Window</th>
+                    {canLink && <th className={thCls}>Buyer</th>}
                     <th className={thCls}>Status</th>
                     <th className={thCls}>Notes</th>
                     <th className={`${thCls} text-right`}>Actions</th>
@@ -369,6 +535,27 @@ export default function AdminBannersPage() {
                         {fmtDate(b.start_at)} →{" "}
                         {b.end_at ? fmtDate(b.end_at) : "until paused"}
                       </td>
+                      {canLink && (
+                        <td className="px-2 py-1.5">
+                          {b.buyer_id ? (
+                            <>
+                              <div className="max-w-[160px] truncate">
+                                {userEmails[b.buyer_id] ??
+                                  `${b.buyer_id.slice(0, 8)}…`}
+                              </div>
+                              {b.payment_id && (
+                                <div className="font-mono text-[11px] text-zinc-400">
+                                  {bannerPays.find(
+                                    (p) => p.id === b.payment_id,
+                                  )?.reference ?? "linked"}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
+                          )}
+                        </td>
+                      )}
                       <td className="px-2 py-1.5">
                         <span
                           className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${

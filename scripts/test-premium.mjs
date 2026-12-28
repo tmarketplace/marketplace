@@ -775,6 +775,113 @@ try {
       bannerFree.data?.status === "granted" && bannerFree.data?.granted === false,
       JSON.stringify(bannerFree.data ?? bannerFree.error));
   }
+
+  // --- 17c. Banner ownership (0019): the buyer sees their banner -------
+  // SKIPs until RUN-THIS-IN-SUPABASE-12.sql has run — detected through
+  // banners.buyer_id. This is what powers "Your banner ads" on /my-ads
+  // (paid -> artwork being prepared -> live with an expiry countdown).
+  // The banner rows are deleted here and swept again in finally.
+  const bannerOwned = !(await svc
+    .from("banners")
+    .select("buyer_id, payment_id")
+    .limit(1)).error;
+  if (!bannerOwned) {
+    console.log("  SKIP  0019 banner ownership (run RUN-THIS-IN-SUPABASE-12.sql)");
+  } else {
+    // s buys a banner. §17b left banner_kobo at ₦0, so this lands as
+    // "granted" (already success); a priced order would be "pending"
+    // and gets settled here — both shapes return a reference.
+    const order17c = await s.rpc("create_payment_order", {
+      p_purpose: "banner_ad",
+    });
+    check("0019 banner order created",
+      !!order17c.data?.reference,
+      JSON.stringify(order17c.data ?? order17c.error));
+    if (order17c.data?.status === "pending") {
+      await svc.rpc("settle_payment_order", {
+        p_reference: order17c.data.reference,
+        p_amount_kobo: order17c.data.amount_kobo ?? 0,
+      });
+    }
+    const pay17c = (
+      await svc
+        .from("payments")
+        .select("id, user_id, status, purpose")
+        .eq("reference", order17c.data?.reference ?? "")
+        .maybeSingle()
+    ).data;
+    check("0019 banner payment is success",
+      pay17c?.status === "success" && pay17c?.purpose === "banner_ad",
+      JSON.stringify(pay17c ?? null));
+
+    // The admin (service role) uploads the creative linked to the
+    // buyer and the payment. Paused, not publicly live — so only the
+    // buyer's own RLS policy can expose it.
+    const zero = "00000000-0000-0000-0000-000000000000";
+    const up17c = await svc
+      .from("banners")
+      .insert({
+        placement: "homepage",
+        image_path: `test/banner-${stamp}.png`,
+        status: "paused",
+        start_at: new Date(Date.now() - 60000).toISOString(),
+        end_at: new Date(Date.now() + 86400000).toISOString(),
+        buyer_id: sId,
+        payment_id: pay17c?.id ?? null,
+        notes: "test-premium 17c",
+      })
+      .select("id")
+      .maybeSingle();
+    const bid17c = up17c.data?.id ?? zero;
+    check("0019 creative uploaded with buyer + payment",
+      !up17c.error && !!up17c.data?.id, up17c.error?.message);
+
+    const buyerSee = await s
+      .from("banners")
+      .select("id, status, end_at")
+      .eq("id", bid17c);
+    check("buyer reads their own banner (paused = not public)",
+      buyerSee.data?.length === 1,
+      JSON.stringify(buyerSee.error ?? buyerSee.data));
+
+    const strSee = await x.from("banners").select("id").eq("id", bid17c);
+    check("another signed-in user cannot read it",
+      (strSee.data ?? []).length === 0,
+      JSON.stringify(strSee.error ?? strSee.data));
+
+    const anonSee = await anon.from("banners").select("id").eq("id", bid17c);
+    check("anon cannot read a paused banner",
+      (anonSee.data ?? []).length === 0,
+      JSON.stringify(anonSee.error ?? anonSee.data));
+
+    const paySee = await s
+      .from("payments")
+      .select("id, purpose")
+      .eq("id", pay17c?.id ?? zero);
+    check("buyer reads the banner payment behind it",
+      paySee.data?.length === 1 && paySee.data[0].purpose === "banner_ad",
+      JSON.stringify(paySee.error ?? paySee.data));
+
+    // The public policy must still expose live, unowned banners.
+    const pub17c = await svc
+      .from("banners")
+      .insert({
+        placement: "homepage",
+        image_path: `test/live-${stamp}.png`,
+        status: "active",
+        start_at: new Date(Date.now() - 60000).toISOString(),
+        end_at: new Date(Date.now() + 86400000).toISOString(),
+      })
+      .select("id")
+      .maybeSingle();
+    const pubId = pub17c.data?.id ?? zero;
+    const anonLive = await anon.from("banners").select("id").eq("id", pubId);
+    check("live unowned banner still public",
+      anonLive.data?.length === 1,
+      JSON.stringify(anonLive.error ?? anonLive.data));
+
+    await svc.from("banners").delete().in("id", [bid17c, pubId]);
+  }
 } finally {
   // --- 18. Cleanup: restore every setting we dirtied, remove everything -----
   if (feeCategory) {
@@ -836,6 +943,9 @@ try {
   }).eq("id", stashedSettings?.id ?? 1);
   await svc.from("admin_audit_logs").delete().in("actor_id", throwaway);
   await svc.from("admin_staff").delete().in("user_id", throwaway);
+  // 17c safety net: no test banner may outlive the run (real uploads
+  // always live under admin/, never test/).
+  await svc.from("banners").delete().like("image_path", "test/%");
   for (const c of [o, s, x]) await c.auth.signOut();
   for (const uid of throwaway) {
     await svc.auth.admin.deleteUser(uid).catch(() => {});

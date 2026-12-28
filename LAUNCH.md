@@ -103,9 +103,33 @@ the hero linking to `/pricing#advertising` (the pricing Banner section
 got that anchor). Gate: tsc 0, build green (37 routes), eslint 9
 pre-existing — UI-only batch, suite unchanged at **343/343**. Current
 draft: **https://tonlists-4fix--tonlists.netlify.app**
-Remaining: Tony reviews this draft → ONE `--prod` on 20 Jan = Promote 1
-+ Promote 2 + bank transfer + wizard promo + both four-product
-batches, all at once.
+
+**28 Dec — BANNER OWNERSHIP (review round 2, on the draft; RUN-12
+PENDING):** a banner buyer could pay and then see nothing — the
+creative lived only in `/admin/banners` with no link back to them.
+`0019_banner_ownership.sql` adds `banners.buyer_id` +
+`banners.payment_id` and an RLS policy letting the buyer read their
+own row in ANY state. New on the draft: **"Your banner ads"** on
+/My ads (thumbnail, placement, status pill — *Artwork being
+prepared* / *Scheduled* / **Live · expires in N days** / *Ended* /
+*Paused* — plus pending payments with a Complete payment link);
+`/admin/banners` can link a **Buyer** + the **Payment fulfilled**
+(auto-picks the buyer's newest unfulfilled order and drops the
+reference into Notes); settled banner rows on `/admin/payments` gain
+an **"Upload creative →"** shortcut landing on
+`/admin/banners?payment=<id>` preselected. Additive + idempotent,
+validated with libpg-query. **`RUN-THIS-IN-SUPABASE-12.sql` is
+delivered — Tony runs it next**; until then the dashboard shows
+banner payments as "paid — artwork being prepared" (the site works
+both before and after). Gate: tsc 0, build green (37 routes), eslint
+9, test-premium **81/81** with §17c (7 checks: buyer reads their own
+paused banner, stranger/anon cannot, the payment stays readable,
+live unowned banners stay public) SKIPping until RUN-12. Draft (same
+URL): **https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony runs RUN-12 → §17c goes live on a test-premium re-run
+→ reviews the draft → ONE `--prod` on 20 Jan = Promote 1 + Promote 2
++ bank transfer + wizard promo + both four-product batches, all at
+once.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

@@ -6,12 +6,98 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { formatPrice, listingCoverImage, timeAgo, type Listing } from "@/lib/listings";
-import { postingState } from "@/lib/payments";
+import { koboToNaira, postingState } from "@/lib/payments";
 import FeatureButton from "@/components/FeatureButton";
 import GoProButton from "@/components/GoProButton";
 import PaymentReturn from "@/components/PaymentReturn";
 
 type TabKey = "all" | "active" | "pending" | "sold" | "removed";
+
+// 0019 — banner dashboard: the buyer's banner payments and the
+// creative uploaded for them (status + expiry).
+type BannerPay = {
+  id: string;
+  reference: string;
+  status: string;
+  amount_kobo: number;
+  created_at: string;
+};
+
+type MyBanner = {
+  id: string;
+  payment_id: string | null;
+  placement: string;
+  category: string | null;
+  image_path: string;
+  link_url: string | null;
+  start_at: string;
+  end_at: string | null;
+  status: string;
+};
+
+function fmtDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+// Where one banner ad stands from the buyer's side: paid -> artwork
+// being prepared -> scheduled -> LIVE with an expiry countdown ->
+// ended (or paused by the admin).
+function bannerState(b: MyBanner): {
+  label: string;
+  cls: string;
+  detail: string;
+} {
+  const now = Date.now();
+  const where =
+    b.placement === "homepage"
+      ? "Homepage"
+      : `Category${b.category ? ` · ${b.category}` : ""}`;
+  if (b.status === "paused") {
+    return {
+      label: "Paused",
+      cls: "border border-zinc-200 bg-zinc-100 text-zinc-600",
+      detail: `Not showing right now · ${where}`,
+    };
+  }
+  const start = new Date(b.start_at).getTime();
+  if (start > now) {
+    return {
+      label: "Scheduled",
+      cls: "border border-amber-200 bg-amber-50 text-amber-700",
+      detail: `Goes live ${fmtDay(b.start_at)}${
+        b.end_at ? ` · ends ${fmtDay(b.end_at)}` : ""
+      }`,
+    };
+  }
+  if (b.end_at && new Date(b.end_at).getTime() < now) {
+    return {
+      label: "Ended",
+      cls: "border border-zinc-200 bg-zinc-100 text-zinc-600",
+      detail: `Ran ${fmtDay(b.start_at)} → ${fmtDay(b.end_at)}`,
+    };
+  }
+  if (!b.end_at) {
+    return {
+      label: "Live",
+      cls: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+      detail: `${where} · runs until paused`,
+    };
+  }
+  const days = Math.round(
+    (new Date(b.end_at).getTime() - now) / 86400000,
+  );
+  return {
+    label: "Live",
+    cls: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+    detail: `${where} · until ${fmtDay(b.end_at)} — expires ${
+      days <= 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`
+    }`,
+  };
+}
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "all", label: "All" },
@@ -58,6 +144,11 @@ export default function MyAdsPage() {
     used: number;
     credits: number;
   } | null>(null);
+  // 0019 — banner ads this account bought: their payments plus the
+  // linked creative (published status + expiry). Both stay empty on
+  // error, so a pre-RUN-12 database just renders nothing here.
+  const [bannerPays, setBannerPays] = useState<BannerPay[]>([]);
+  const [myBanners, setMyBanners] = useState<MyBanner[]>([]);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -106,6 +197,35 @@ export default function MyAdsPage() {
       if (g.allowance > 0 || g.credits > 0) {
         setGate({ allowance: g.allowance, used: g.used, credits: g.credits });
       }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, reloadKey]);
+
+  // 0019 — banner payments (always readable: own rows) + the linked
+  // creative. banners.buyer_id only exists after RUN-THIS-IN-SUPABASE-
+  // 12.sql; that error just leaves the section without live status.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      const { data: pays } = await supabase
+        .from("payments")
+        .select("id, reference, status, amount_kobo, created_at")
+        .eq("purpose", "banner_ad")
+        .in("status", ["success", "pending"])
+        .order("created_at", { ascending: false });
+      if (cancelled) return;
+      const { data: rows } = await supabase
+        .from("banners")
+        .select(
+          "id, payment_id, placement, category, image_path, link_url, start_at, end_at, status",
+        )
+        .eq("buyer_id", user.id);
+      if (cancelled) return;
+      setBannerPays((pays as BannerPay[] | null) ?? []);
+      setMyBanners((rows as MyBanner[] | null) ?? []);
     })();
     return () => {
       cancelled = true;
@@ -394,6 +514,120 @@ export default function MyAdsPage() {
             );
           })}
         </ul>
+      )}
+
+      {/* 0019 — banner ads this account bought: published status, the
+          window, and when it stops running. Hidden until there's
+          something to show. */}
+      {(myBanners.length > 0 || bannerPays.length > 0) && (
+        <section className="mt-10">
+          <h2 className="text-lg font-bold tracking-tight">
+            Your banner ads
+          </h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Banners you&apos;ve bought — where they show and when they
+            stop running.
+          </p>
+          <ul className="mt-3 flex flex-col gap-3">
+            {myBanners.map((b) => {
+              const st = bannerState(b);
+              const pay = b.payment_id
+                ? bannerPays.find((p) => p.id === b.payment_id)
+                : undefined;
+              return (
+                <li key={b.id} className="card flex items-center gap-3 p-3.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/banners/${b.image_path}`}
+                    alt=""
+                    loading="lazy"
+                    className="h-10 w-24 shrink-0 rounded border border-zinc-100 bg-zinc-50 object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-zinc-900">
+                        {b.placement === "homepage"
+                          ? "Homepage banner"
+                          : `Category banner${
+                              b.category ? ` · ${b.category}` : ""
+                            }`}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}
+                      >
+                        {st.label}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-zinc-500">
+                      {st.detail}
+                      {pay ? ` · paid ${koboToNaira(pay.amount_kobo)}` : ""}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+
+            {/* Paid, but no creative linked yet — the fulfilment gap
+                between the payment and /admin/banners. */}
+            {bannerPays
+              .filter(
+                (p) =>
+                  p.status === "success" &&
+                  !myBanners.some((b) => b.payment_id === p.id),
+              )
+              .map((p) => (
+                <li key={p.id} className="card flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-24 shrink-0 items-center justify-center rounded border border-dashed border-zinc-200 bg-zinc-50 text-lg">
+                    🎨
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-zinc-900">
+                        Banner advertising
+                      </span>
+                      <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                        Artwork being prepared
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      Payment received · {koboToNaira(p.amount_kobo)} — it
+                      goes live on the agreed dates once the artwork is
+                      ready.
+                    </p>
+                  </div>
+                </li>
+              ))}
+
+            {bannerPays
+              .filter((p) => p.status === "pending")
+              .map((p) => (
+                <li key={p.id} className="card flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-24 shrink-0 items-center justify-center rounded border border-dashed border-zinc-200 bg-zinc-50 text-lg">
+                    ⏳
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-zinc-900">
+                        Banner advertising
+                      </span>
+                      <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                        Payment pending
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {koboToNaira(p.amount_kobo)} · reference {p.reference}{" "}
+                      <Link
+                        href={`/pay/${p.reference}`}
+                        className="font-semibold text-emerald-700 hover:underline"
+                      >
+                        Complete payment →
+                      </Link>
+                    </p>
+                  </div>
+                </li>
+              ))}
+          </ul>
+        </section>
       )}
     </div>
   );
