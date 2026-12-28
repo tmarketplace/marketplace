@@ -170,7 +170,7 @@ credits reset **20–21 Jan** → run the gate again (cheap) → one
 `--prod`; or Tony adds credits/upgrade earlier → promote
 immediately, gate is green now.
 
-**28 Dec — SELLER AD STATS (free draft; RUN-14 PENDING):** while
+**28 Dec — SELLER AD STATS (free draft; RUN-14 RAN):** while
 waiting for the promote, Tony picked "views + clicks" as the next
 feature. `0021_ad_stats.sql` adds `listings.views_count` +
 `listings.clicks_count` plus `bump_listing_stat()` — an atomic,
@@ -187,13 +187,18 @@ headless Chrome, uptime pings, raw HTTP clients — in-app browsers
 like WhatsApp deliberately pass, they're real readers) and bumps
 with the service role; every failure path is a quiet `{ ok: false }`
 so the beacon never surfaces an error. My ads shows **"N views · M
-clicks"** per ad — the line hides itself until RUN-14 has run
-(missing columns = "not tracked yet"). Gate: tsc 0, build green,
-eslint 9, new `test-stats` **5/5** with the 0021 DB checks SKIPped
-(anon denied, atomicity, removed-ad no-op, kind/uuid no-ops) →
-**13/13** after RUN-14; suite **359** now → **367** after. Draft
-(same URL): **https://tonlists-4fix--tonlists.netlify.app**
-Remaining: RUN-14 → Tony reviews → ONE `--prod` on 20 Jan.
+clicks"** per ad. **`RUN-THIS-IN-SUPABASE-14.sql` RAN 28 Dec**
+("Success. No rows returned") — `test-stats` **16/16**: payload +
+bot guards, anon/authenticated denied, views accumulate atomically,
+removed ads don't count, kind/uuid no-ops, cleanup. (First run
+failed 5 — the moderation trigger re-queued the test ad because the
+service role has no `auth.uid()`; fixed with test-notify's trick: a
+moment of `admin_users` rights so the owner can publish, revoked in
+cleanup.) Suite now **370/370** (spot-checked test-featured 17/17
+post-RUN-14). Live smoke: real UA → `counted:true`, bot →
+`counted:false`, bad payload → 400. Gate: tsc 0, build green,
+eslint 9. Draft (same URL): **https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

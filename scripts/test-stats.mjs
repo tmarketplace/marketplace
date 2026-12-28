@@ -106,7 +106,12 @@ if (probe.error && /does not exist|could not find/i.test(probe.error.message)) {
     .select("id")
     .single();
   check("test listing created", !!listing);
-  await svc.from("listings").update({ status: "active" }).eq("id", listing.id);
+  // Publishing: moderate_listing() re-queues writes from untrusted
+  // accounts (service role has no auth.uid(), so it is not admin
+  // either). Same trick as test-notify: a moment of admin rights lets
+  // the owner pin the ad active — removed again in the cleanup.
+  await svc.from("admin_users").insert({ user_id: u.user.id });
+  await owner.from("listings").update({ status: "active" }).eq("id", listing.id);
 
   // The function is SECURITY DEFINER with execute revoked from anon and
   // authenticated: only the server's service role may bump counters.
@@ -185,8 +190,8 @@ if (probe.error && /does not exist|could not find/i.test(probe.error.message)) {
   });
   check("unknown uuid is a safe no-op", !ghost.error, ghost.error?.message);
 
-  // Cleanup: the listing first, then the throwaway account (cascades
-  // anything left behind).
+  // Cleanup: the listing first, then the throwaway's admin rights and
+  // account (admin_users cascades with the user anyway).
   await svc.from("listings").delete().eq("id", listing.id);
   const { data: after } = await owner
     .from("listings")
@@ -195,6 +200,7 @@ if (probe.error && /does not exist|could not find/i.test(probe.error.message)) {
   check("cleanup removed test listing", (after?.length ?? 0) === 0);
   await owner.auth.signOut();
   await anon.auth.signOut();
+  await svc.from("admin_users").delete().eq("user_id", u.user.id);
   try {
     await svc.auth.admin.deleteUser(u.user.id);
   } catch {
