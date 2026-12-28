@@ -46,6 +46,9 @@ export default function Header() {
               <Link href="/following" className={linkCls}>
                 Following
               </Link>
+              <Link href="/saved" className={linkCls}>
+                Saved
+              </Link>
               <Link href="/my-ads" className={linkCls}>
                 My ads
               </Link>
@@ -110,6 +113,9 @@ export default function Header() {
                 </Link>
                 <Link href="/following" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
                   Following
+                </Link>
+                <Link href="/saved" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                  Saved
                 </Link>
                 <Link href="/my-ads" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
                   My ads

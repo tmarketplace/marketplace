@@ -10,6 +10,10 @@ import ImageGallery from "@/components/ImageGallery";
 import FeatureButton from "@/components/FeatureButton";
 import PaymentReturn from "@/components/PaymentReturn";
 import ViewTracker from "@/components/ViewTracker";
+import SaveButton from "@/components/SaveButton";
+import ShareButtons from "@/components/ShareButtons";
+import ResponseBadge from "@/components/ResponseBadge";
+import ListingCard from "@/components/ListingCard";
 
 async function getListing(id: string) {
   // No status filter here: RLS decides who may see what (the public only
@@ -20,6 +24,20 @@ async function getListing(id: string) {
     .eq("id", id)
     .maybeSingle();
   return data;
+}
+
+/** Other live ads in the same category — the "keep browsing" grid (0023). */
+async function getSimilar(listing: { id: string; category: string }) {
+  const { data } = await supabase
+    .from("listings")
+    .select("*")
+    .eq("category", listing.category)
+    .eq("status", "active")
+    .neq("id", listing.id)
+    .order("listings_featured_rank", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(4);
+  return data ?? [];
 }
 
 export async function generateMetadata(
@@ -95,6 +113,9 @@ async function ListingContent({
   const { data: isPro } = await supabase.rpc("is_pro_seller", {
     p_user_id: listing.user_id,
   });
+
+  // 0023 — same-category live ads for the bottom grid (never this one)
+  const similar = await getSimilar(listing);
 
   const images = listingImages(listing);
   const featured = isFeatured(listing);
@@ -239,6 +260,8 @@ async function ListingContent({
                   ? ` · ${activeListings} active ad${activeListings === 1 ? "" : "s"}`
                   : ""}
               </p>
+              {/* 0023 — reply-speed badge; hidden until RUN-16 + 3 replies */}
+              <ResponseBadge sellerId={listing.user_id} />
             </div>
             <span
               aria-hidden
@@ -271,6 +294,15 @@ async function ListingContent({
               <li>• Inspect the item and test it before you pay.</li>
               <li>• Never send money in advance or pay before meeting.</li>
             </ul>
+          </div>
+
+          {/* 0023 — save for later + share */}
+          <div className="mt-4 space-y-3">
+            <SaveButton listingId={listing.id} />
+            <ShareButtons
+              title={listing.title}
+              path={`/listings/${listing.id}`}
+            />
           </div>
 
           <ReportButton listingId={listing.id} sellerId={listing.user_id} />
@@ -313,6 +345,18 @@ async function ListingContent({
           {listing.description || "No description provided."}
         </p>
       </div>
+
+      {/* 0023 — keep browsers browsing: live ads in the same category */}
+      {similar.length > 0 && (
+        <section className="mt-8" aria-label="Similar ads">
+          <h2 className="text-lg font-bold">Similar ads</h2>
+          <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+            {similar.map((s) => (
+              <ListingCard key={s.id} listing={s} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Sticky mobile contact bar */}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 px-4 py-3 shadow-[0_-6px_20px_rgba(24,24,27,0.08)] backdrop-blur md:hidden">

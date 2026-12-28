@@ -165,6 +165,80 @@ check("seller replied", !e10, e10?.message);
 const { data: buyerUnread } = await buyerClient.rpc("my_unread_count");
 check("buyer now has 1 unread", buyerUnread === 1, `got ${buyerUnread}`);
 
+// --- 12. Seller response stats (0023 / RUN-16) ----------------------------
+// The badge measures buyer→seller reply gaps over the last 90 days,
+// ignoring replies slower than 48h. Probes first — SKIPs until
+// RUN-THIS-IN-SUPABASE-16.sql has run.
+const probeR = await sellerClient.rpc("seller_response_stats", {
+  p_user_id: seller.user.id,
+});
+if (probeR.error && /does not exist|could not find/i.test(probeR.error.message)) {
+  console.log(
+    "  SKIP  0023 seller response stats (run RUN-THIS-IN-SUPABASE-16.sql)",
+  );
+} else if (probeR.error) {
+  check("seller_response_stats callable", false, probeR.error.message);
+} else {
+  // A second thread (the stranger is the buyer — the same buyer on
+  // the same listing would hit the unique thread index) with
+  // controlled clocks:
+  //   A buyer @ -100d → B seller @ -100d+30m  excluded: 90-day window
+  //   C buyer @ -4d   → D seller @ -1d        excluded: 48h cap
+  //   E buyer @ -60m  → F seller @ -30m       counted: exactly 30m
+  // Plus the natural pair from steps 5+11 (the buyer's hello, the
+  // seller's near-instant reply) → reply_count must be exactly 2,
+  // which is also the proof that the window and cap exclusions held.
+  const { data: conv2, error: cErr } = await strangerClient
+    .from("conversations")
+    .insert({
+      listing_id: listing.id,
+      buyer_id: stranger.user.id,
+      seller_id: seller.user.id,
+    })
+    .select("id")
+    .single();
+  const MIN = 60e3;
+  const DAY = 864e5;
+  const at = (agoMs) => new Date(Date.now() - agoMs).toISOString();
+  const say = async (client, senderId, created_at, body) => {
+    const { error } = await client.from("messages").insert({
+      conversation_id: conv2.id,
+      sender_id: senderId,
+      body,
+      created_at,
+    });
+    return error;
+  };
+  const eA = await say(strangerClient, stranger.user.id, at(100 * DAY), "old ask");
+  const eB = await say(sellerClient, seller.user.id, at(100 * DAY - 30 * MIN), "old reply");
+  const eC = await say(strangerClient, stranger.user.id, at(4 * DAY), "slow ask");
+  const eD = await say(sellerClient, seller.user.id, at(1 * DAY), "very slow reply");
+  const eE = await say(strangerClient, stranger.user.id, at(60 * MIN), "recent ask");
+  const eF = await say(sellerClient, seller.user.id, at(30 * MIN), "quick reply");
+  check(
+    "controlled reply pair inserted",
+    !cErr && !eA && !eB && !eC && !eD && !eE && !eF,
+    (cErr || eA || eB || eC || eD || eE || eF)?.message,
+  );
+
+  const { data: statsRows, error: sErr } = await sellerClient.rpc(
+    "seller_response_stats",
+    { p_user_id: seller.user.id },
+  );
+  const stats = Array.isArray(statsRows) ? statsRows[0] : statsRows;
+  check(
+    "only the two in-window replies count",
+    !sErr && Number(stats?.reply_count) === 2,
+    sErr?.message ?? JSON.stringify(stats),
+  );
+  const avg = Number(stats?.avg_minutes);
+  check(
+    "average reply time ≈ 15m (30m + ~0m)/2",
+    Number.isFinite(avg) && avg >= 14 && avg <= 16,
+    `got ${stats?.avg_minutes}`,
+  );
+}
+
 // --- Cleanup: remove test listing + messages (conversation stays, owned
 //     by throwaway test accounts) ----------------------------------------
 await sellerClient.from("listings").delete().eq("id", listing.id);

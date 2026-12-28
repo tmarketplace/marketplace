@@ -236,6 +236,43 @@ broke nothing). Live smoke: the seller page renders "0 views",
 URL): **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
+**28 Dec — SHARE BUTTONS + SAVED ADS + REPLY BADGE + SIMILAR ADS (free draft; RUN-16 PENDING):**
+Tony picked four asks from the menu. **ShareButtons** on every ad
+page: WhatsApp / X / Facebook / Copy link — URLs are built at click
+time from `window.location.origin`, so they work on the draft, the
+live site and a future custom domain with no redeploy; the OG
+preview card already exists, so a shared link renders properly in
+WhatsApp/X/Facebook. **Saved ads (0023):** a `saves` table, PK
+`(user_id, listing_id)` (double-saves are a no-op), both FKs
+cascade, and it is **private by design** — the select policy only
+ever returns your own rows, so nobody can see your wishlist.
+`SaveButton` on the ad page ("♡ Save this ad" / "♥ Saved", "Sign up
+to save ads" when logged out, graceful no-op pre-RUN-16) plus a new
+**/saved** page (header nav link, desktop + mobile) that renders
+the cards and keeps vanished ads as a muted "no longer available"
+line you can dismiss — nothing silently disappears. **Seller reply
+badge:** `seller_response_stats()` in the same migration — a
+SECURITY DEFINER SQL function pairing each buyer message with the
+seller's next reply, counting only replies that came within 48h
+over the last 90 days, returning just an average + a count (no
+per-conversation data leaks: buyers can read the aggregate without
+reading the messages). `ResponseBadge` (server component, zero
+client JS) renders "⚡ Usually replies in ~2h" on profiles and ad
+pages, hidden below 3 replies and hidden entirely until RUN-16.
+**Similar ads:** a same-category live-ads grid at the bottom of
+every ad page (featured-first ordering, self excluded). Gate: tsc
+0, build green, eslint 9 pre-existing (zero new); the new
+`test-saves` (11 checks) and `test-chat`'s 3 new reply-time checks
+both SKIP cleanly pre-RUN-16 (13/13 + SKIP now → 16/16 after) —
+the controlled-clock pair proves the 90-day window and the 48h cap
+(reply_count must be exactly 2). Draft smoke: share block + Save
+skeleton + Similar ads all in the HTML, the seller page's
+"1<!-- --> view" line intact, /saved 200, badge correctly absent.
+**`RUN-THIS-IN-SUPABASE-16.sql` SAVED 28 Dec, NOT YET RUN** →
+suite becomes **397/397** across 17 files once it is. Draft (same
+URL): **https://tonlists-4fix--tonlists.netlify.app**
+Remaining: RUN-16 → Tony reviews → ONE `--prod` on 20 Jan.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table

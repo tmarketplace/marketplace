@@ -9,6 +9,7 @@ import GoProButton from "@/components/GoProButton";
 import PaymentReturn from "@/components/PaymentReturn";
 import FollowButton from "@/components/FollowButton";
 import ViewTracker from "@/components/ViewTracker";
+import ResponseBadge from "@/components/ResponseBadge";
 
 type Seller = {
   id: string;
@@ -208,6 +209,8 @@ async function SellerContent({
               </>
             )}
           </p>
+          {/* 0023 — reply-speed badge; hidden until RUN-16 + 3 replies */}
+          <ResponseBadge sellerId={id} />
           {seller.verified && (
             <p className="mt-1.5 text-xs text-emerald-700">
               Verified by the Tonlists team — their identity has been checked.
