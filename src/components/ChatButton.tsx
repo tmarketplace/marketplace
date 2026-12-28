@@ -2,11 +2,36 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import type { Listing } from "@/lib/listings";
+import {
+  formatPrice,
+  listingImages,
+  listingImageUrl,
+  type Listing,
+} from "@/lib/listings";
 
+/**
+ * Tap-to-edit starters for the popup — the "is this still available?"
+ * ask Tony wanted (0024).
+ */
+const QUICK_MESSAGES = [
+  "Is this still available?",
+  "What's your lowest price?",
+  "Can I come and see it?",
+  "Is the price fixed?",
+];
+
+/**
+ * "Chat with seller" (0024): the button no longer creates a thread —
+ * it opens a popup with quick messages, and the conversation is born
+ * together with its FIRST message via send_first_message() (atomic:
+ * no more empty chats lingering in either inbox). Sending fires the
+ * click beacon (0021) on button press and the new-message email
+ * (Phase C, key-gated) on success, then navigates to the thread.
+ */
 export default function ChatButton({
   listing,
   compact = false,
@@ -15,12 +40,24 @@ export default function ChatButton({
   /** Smaller variant used inside the sticky mobile contact bar. */
   compact?: boolean;
 }) {
-  const { user, loading } = useAuth();
+  const { user, session, loading } = useAuth();
   const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const pad = compact ? "px-4 py-2.5 text-sm" : "w-full px-5 py-3 text-sm";
+
+  // Esc closes the popup (hooks stay above the early returns).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   if (loading) {
     return (
@@ -53,67 +90,164 @@ export default function ChatButton({
     );
   }
 
-  async function startChat() {
-    setBusy(true);
-    setError(null);
+  const thumb = listingImageUrl(listingImages(listing)[0] ?? null);
 
+  function openPopup() {
     // Count the contact attempt for the seller's stats (0021) —
-    // best effort, keepalive so it survives the router.push below.
+    // "Chat with seller" was pressed, same as before the popup.
     fetch("/api/track", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: listing.id, kind: "click" }),
       keepalive: true,
     }).catch(() => {});
+    setError(null);
+    setOpen(true);
+  }
 
+  async function send() {
+    const body = text.trim();
+    if (!body || busy) return;
+    setBusy(true);
+    setError(null);
     try {
-      // Reuse an existing thread for this listing+buyer, or create one
-      const { data: existing, error: findError } = await supabase
-        .from("conversations")
-        .select("id")
-        .eq("listing_id", listing.id)
-        .eq("buyer_id", user!.id)
-        .maybeSingle();
+      // 0024: one atomic call — the thread is born together with its
+      // first message, so an empty chat can never exist again.
+      const { data, error: rpcError } = await supabase.rpc(
+        "send_first_message",
+        { p_listing_id: listing.id, p_body: body },
+      );
+      if (rpcError) throw new Error(rpcError.message);
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.conversation_id) throw new Error("Could not send message.");
 
-      if (findError) throw new Error(findError.message);
-
-      if (existing) {
-        router.push(`/chat/${existing.id}`);
-        return;
+      // Tell the seller by email (fire-and-forget — /api/notify
+      // re-verifies ownership server-side; key-gated until Phase C).
+      if (session?.access_token) {
+        fetch("/api/notify", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            event: "message",
+            message_id: row.message_id,
+          }),
+        }).catch(() => {});
       }
 
-      const { data: created, error: createError } = await supabase
-        .from("conversations")
-        .insert({
-          listing_id: listing.id,
-          buyer_id: user!.id,
-          seller_id: listing.user_id,
-        })
-        .select("id")
-        .single();
-
-      if (createError) throw new Error(createError.message);
-      router.push(`/chat/${created.id}`);
+      router.push(`/chat/${row.conversation_id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start chat.");
+      setError(err instanceof Error ? err.message : "Could not send message.");
       setBusy(false);
     }
   }
 
+  const popup =
+    open && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Message the seller"
+            className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+          >
+            <button
+              aria-label="Close"
+              onClick={() => setOpen(false)}
+              className="absolute inset-0 bg-black/40"
+            />
+            <div className="relative z-10 w-full max-w-lg rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+              <div className="flex items-start gap-3 border-b border-zinc-100 pb-4">
+                {thumb && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={thumb}
+                    alt=""
+                    className="h-11 w-11 shrink-0 rounded-xl object-cover"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-zinc-900">
+                    Message the seller
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-zinc-500">
+                    {listing.title} · {formatPrice(listing.price)}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setOpen(false)}
+                  aria-label="Close"
+                  className="shrink-0 rounded-full p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                Quick message — tap to edit
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {QUICK_MESSAGES.map((q) => (
+                  <button
+                    key={q}
+                    onClick={() => setText(q)}
+                    className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 transition hover:border-emerald-300"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                autoFocus
+                rows={3}
+                maxLength={5000}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Type your message…"
+                className="mt-3 w-full resize-none rounded-xl border border-zinc-200 p-3 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none"
+              />
+
+              {error && (
+                <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+                  {error}
+                </div>
+              )}
+
+              <div className="mt-3 flex justify-end gap-2">
+                <button
+                  onClick={() => setOpen(false)}
+                  className="rounded-full px-4 py-2.5 text-sm font-semibold text-zinc-500 transition hover:bg-zinc-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={send}
+                  disabled={!text.trim() || busy}
+                  className="rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {busy ? "Sending…" : "Send message"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
   return (
-    <div className={compact ? "" : "mt-5"}>
-      {error && (
-        <div className="mb-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
-          {error}
-        </div>
-      )}
-      <button
-        onClick={startChat}
-        disabled={busy}
-        className={`rounded-full bg-emerald-600 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 ${pad}`}
-      >
-        {busy ? "Opening chat…" : "💬 Chat with seller"}
-      </button>
-    </div>
+    <>
+      <div className={compact ? "" : "mt-5"}>
+        <button
+          onClick={openPopup}
+          className={`rounded-full bg-emerald-600 font-semibold text-white hover:bg-emerald-700 ${pad}`}
+        >
+          💬 Chat with seller
+        </button>
+      </div>
+      {popup}
+    </>
   );
 }

@@ -276,6 +276,38 @@ suite now **397/397** across 17 runnable files. Draft (same URL):
 **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
+**28 Dec — CHAT POPUP: THREADS START WITH THEIR FIRST MESSAGE (free draft; RUN-17 PENDING):**
+Tony noticed pressing "Chat with seller" created the thread even
+when nothing was typed — empty chats lingered in both inboxes.
+`ChatButton` now opens a popup instead: a "Message the seller"
+sheet (thumbnail + title/price, four tap-to-edit quick messages —
+"Is this still available?", "What's your lowest price?", "Can I
+come and see it?", "Is the price fixed?"), a textarea, Cancel/Send;
+Esc, ✕ and the backdrop all close it. Nothing exists until **Send
+message** is pressed — then `send_first_message()` (0024, NOT
+security definer, so every RLS policy still applies) runs
+atomically: guard rails first (not signed in / empty or >5000
+chars / listing not found (RLS-filtered) / self-chat), get-or-create
+the buyer's thread, insert the message, return both ids — so a
+failed send can never orphan an empty thread. The popup fires the
+same two beacons as before: the 0021 click on **button press** (stat
+semantics unchanged) and the `/api/notify` new-message email on
+success (the first message now emails the seller exactly like
+messages 2..n do — wakes up with Phase C keys). RUN-17's second
+half deletes every message-less conversation the old flow left
+behind. Gate: tsc 0, build green, eslint 9 pre-existing (one new
+`no-img-element` warning on the modal thumbnail suppressed with the
+codebase's standard disable comment). `test-chat` +7 gated checks
+(16/16 + SKIP now → **23/23** after): second send reuses the same
+thread, whitespace-only/self/anon/missing-listing all rejected, the
+thread dies with the listing. Probe lesson: PostgREST's missing-
+function error reads "could not find the function … in the schema
+cache", not just "does not exist" — probe regexes need both.
+**`RUN-THIS-IN-SUPABASE-17.sql` SAVED 28 Dec, NOT YET RUN** →
+suite **404/404** once it is. Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app**
+Remaining: RUN-17 → Tony reviews → ONE `--prod` on 20 Jan.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table

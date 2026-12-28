@@ -239,6 +239,118 @@ if (probeR.error && /does not exist|could not find/i.test(probeR.error.message))
   );
 }
 
+// --- 13. send_first_message (0024 / RUN-17) -------------------------------
+// Threads are born with their first message — Tony's fix for empty
+// chats lingering after a mere click on "Chat with seller". Probes
+// first — SKIPs until RUN-THIS-IN-SUPABASE-17.sql has run.
+const probe17 = await buyerClient.rpc("send_first_message", {
+  p_listing_id: "00000000-0000-0000-0000-000000000000",
+  p_body: "probe",
+});
+if (
+  probe17.error &&
+  /does not exist|could not find/i.test(probe17.error.message)
+) {
+  console.log(
+    "  SKIP  0024 send_first_message (run RUN-THIS-IN-SUPABASE-17.sql)",
+  );
+} else if (probe17.error && !/Listing not found/i.test(probe17.error.message)) {
+  check("send_first_message probe", false, probe17.error.message);
+} else {
+  // A second listing keeps this section isolated from the thread
+  // built in steps 3–12.
+  const { data: listing2, error: l2Err } = await sellerClient
+    .from("listings")
+    .insert({
+      user_id: seller.user.id,
+      title: "TEST ONLY - rpc target",
+      description: "temp",
+      category: "Other",
+      price: 500,
+      status: "active",
+    })
+    .select("id")
+    .single();
+  check("second test listing created", !!listing2, l2Err?.message);
+
+  if (listing2) {
+    // 1. The first send creates the thread AND its message atomically.
+    const { data: first, error: s1 } = await buyerClient.rpc(
+      "send_first_message",
+      { p_listing_id: listing2.id, p_body: "Is this still available?" },
+    );
+    const firstRow = Array.isArray(first) ? first[0] : first;
+    const { data: msgs1 } = await buyerClient
+      .from("messages")
+      .select("id, sender_id, body")
+      .eq("conversation_id", firstRow?.conversation_id ?? "");
+    check(
+      "first send creates the thread with its message",
+      !s1 &&
+        !!firstRow?.conversation_id &&
+        msgs1?.length === 1 &&
+        msgs1[0].sender_id === buyer.user.id &&
+        msgs1[0].body === "Is this still available?",
+      s1?.message ?? JSON.stringify(msgs1),
+    );
+
+    // 2. A second send reuses the SAME thread — no duplicates.
+    const { data: second, error: s2 } = await buyerClient.rpc(
+      "send_first_message",
+      { p_listing_id: listing2.id, p_body: "Still interested!" },
+    );
+    const secondRow = Array.isArray(second) ? second[0] : second;
+    const { count } = await buyerClient
+      .from("messages")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", firstRow?.conversation_id ?? "");
+    check(
+      "second send reuses the thread",
+      !s2 &&
+        secondRow?.conversation_id === firstRow?.conversation_id &&
+        count === 2,
+      s2?.message ?? `message count ${count}`,
+    );
+
+    // 3. Whitespace-only messages are rejected (the popup disables
+    //    its Send button; this is the server-side backstop).
+    const { error: s3 } = await buyerClient.rpc("send_first_message", {
+      p_listing_id: listing2.id,
+      p_body: "   ",
+    });
+    check("empty message rejected", !!s3, s3?.message);
+
+    // 4. A seller cannot message their own ad.
+    const { error: s4 } = await sellerClient.rpc("send_first_message", {
+      p_listing_id: listing2.id,
+      p_body: "hello me",
+    });
+    check("self-chat rejected", !!s4, s4?.message);
+
+    // 5. Anonymous visitors have no auth.uid() — no thread, no message.
+    const anon17 = createClient(url, key);
+    const { error: s5 } = await anon17.rpc("send_first_message", {
+      p_listing_id: listing2.id,
+      p_body: "anon says hi",
+    });
+    check("anon cannot send", !!s5, s5?.message);
+
+    // 6. An unknown listing fails cleanly with the friendly error.
+    const { error: s6 } = await buyerClient.rpc("send_first_message", {
+      p_listing_id: "00000000-0000-0000-0000-000000000000",
+      p_body: "hi",
+    });
+    check(
+      "missing listing rejected",
+      !!s6 && /Listing not found/.test(s6.message),
+      s6?.message,
+    );
+
+    // The thread dies with the listing (both FKs cascade).
+    await sellerClient.from("listings").delete().eq("id", listing2.id);
+  }
+}
+
 // --- Cleanup: remove test listing + messages (conversation stays, owned
 //     by throwaway test accounts) ----------------------------------------
 await sellerClient.from("listings").delete().eq("id", listing.id);
