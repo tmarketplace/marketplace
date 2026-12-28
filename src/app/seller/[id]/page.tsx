@@ -10,6 +10,7 @@ import PaymentReturn from "@/components/PaymentReturn";
 import FollowButton from "@/components/FollowButton";
 import ViewTracker from "@/components/ViewTracker";
 import ResponseBadge from "@/components/ResponseBadge";
+import ReviewForm from "@/components/ReviewForm";
 
 type Seller = {
   id: string;
@@ -136,6 +137,43 @@ async function SellerContent({
     p_user_id: id,
   });
 
+  // 0025 — average + count (null until RUN-18) and the recent reviews.
+  const { data: ratingRow } = await supabase.rpc("seller_rating", {
+    p_user_id: id,
+  });
+  const rating = Array.isArray(ratingRow) ? ratingRow[0] : ratingRow;
+  const avg = Number(rating?.avg_rating);
+  const ratingCount = Number(rating?.review_count);
+  const hasRating = !!rating && ratingCount >= 1 && Number.isFinite(avg);
+
+  const { data: reviewRows } = await supabase
+    .from("reviews")
+    .select("id, reviewer_id, rating, body, created_at")
+    .eq("seller_id", id)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  const reviews = (reviewRows ?? []) as {
+    id: string;
+    reviewer_id: string;
+    rating: number;
+    body: string;
+    created_at: string;
+  }[];
+
+  // Reviewer names in one round trip (profiles are public — 0001).
+  let reviewerRows: { id: string; full_name: string | null }[] | null = null;
+  const reviewerIds = [...new Set(reviews.map((r) => r.reviewer_id))];
+  if (reviewerIds.length > 0) {
+    const namesRes = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", reviewerIds);
+    reviewerRows = namesRes.data;
+  }
+  const nameById = new Map(
+    (reviewerRows ?? []).map((p) => [p.id, p.full_name]),
+  );
+
   const sellerName = seller.full_name?.trim() || "Tonlists member";
   const initials =
     sellerName
@@ -208,6 +246,18 @@ async function SellerContent({
                 </span>
               </>
             )}
+            {/* 0025 — ★ average; hidden until RUN-18 + 1 review */}
+            {hasRating && (
+              <>
+                <span aria-hidden className="mx-1.5">
+                  ·
+                </span>
+                <span className="font-medium text-amber-600">
+                  ★ {avg.toFixed(1)} ({ratingCount} review
+                  {ratingCount === 1 ? "" : "s"})
+                </span>
+              </>
+            )}
           </p>
           {/* 0023 — reply-speed badge; hidden until RUN-16 + 3 replies */}
           <ResponseBadge sellerId={id} />
@@ -252,6 +302,74 @@ async function SellerContent({
             ))}
           </div>
         )}
+      </section>
+
+      {/* 0025 — ratings & reviews (RUN-18): the average, the recent
+          reviews, and the form — only a buyer who chatted can write
+          one (ReviewForm checks, RLS enforces). */}
+      <section className="mt-8" aria-label="Reviews">
+        <h2 className="text-lg font-semibold text-zinc-900">
+          Reviews
+          {hasRating && (
+            <span className="ml-2 text-sm font-normal text-zinc-500">
+              ({ratingCount})
+            </span>
+          )}
+        </h2>
+
+        {hasRating ? (
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-zinc-600">
+            <span aria-hidden className="text-amber-500">
+              ★
+            </span>
+            <span className="font-semibold text-zinc-900">
+              {avg.toFixed(1)}
+            </span>
+            <span>
+              out of 5 from {ratingCount} buyer{ratingCount === 1 ? "" : "s"}
+            </span>
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-zinc-500">
+            No reviews yet — buyers who chatted with{" "}
+            {sellerName.split(/\s+/)[0]} can leave one.
+          </p>
+        )}
+
+        {reviews.length > 0 && (
+          <ul className="mt-4 space-y-3">
+            {reviews.map((r) => (
+              <li key={r.id} className="card p-4">
+                <p className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-zinc-900">
+                    {nameById.get(r.reviewer_id) || "Tonlists buyer"}
+                  </span>
+                  <span className="text-xs text-zinc-500">
+                    {timeAgo(r.created_at)}
+                  </span>
+                </p>
+                <p
+                  className="mt-1 text-sm text-amber-500"
+                  aria-label={`${r.rating} out of 5 stars`}
+                >
+                  <span aria-hidden>
+                    {"★".repeat(r.rating)}
+                    <span className="text-zinc-300">
+                      {"★".repeat(5 - r.rating)}
+                    </span>
+                  </span>
+                </p>
+                {r.body && (
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm text-zinc-700">
+                    {r.body}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <ReviewForm sellerId={id} />
       </section>
 
       {/* Structured data: lets Google attach a name and profile to the ads */}

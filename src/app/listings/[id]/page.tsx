@@ -13,6 +13,7 @@ import ViewTracker from "@/components/ViewTracker";
 import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import ResponseBadge from "@/components/ResponseBadge";
+import RatingBadge from "@/components/RatingBadge";
 import ListingCard from "@/components/ListingCard";
 
 async function getListing(id: string) {
@@ -260,6 +261,8 @@ async function ListingContent({
                   ? ` · ${activeListings} active ad${activeListings === 1 ? "" : "s"}`
                   : ""}
               </p>
+              {/* 0025 — ★ average; hidden until RUN-18 + 1 review */}
+              <RatingBadge sellerId={listing.user_id} />
               {/* 0023 — reply-speed badge; hidden until RUN-16 + 3 replies */}
               <ResponseBadge sellerId={listing.user_id} />
             </div>

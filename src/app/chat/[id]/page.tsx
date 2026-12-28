@@ -167,6 +167,21 @@ function ThreadContent() {
           markConversationRead(conversationId, side);
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          // 0025 — the other side's read pointer moving (they opened
+          // the thread) is what flips "Seen ✓" on live. conversations
+          // joined the realtime publication in 0025 too.
+          event: "UPDATE",
+          schema: "public",
+          table: "conversations",
+          filter: `id=eq.${conversationId}`,
+        },
+        (payload) => {
+          setConv(payload.new as Conversation);
+        },
+      )
       .subscribe();
 
     return () => {
@@ -255,6 +270,17 @@ function ThreadContent() {
     );
   }
 
+  // 0025 — "Seen ✓": my messages are seen once the OTHER side's read
+  // pointer (kept live by the conversations UPDATE subscription)
+  // passes their timestamp. Optimistic temp rows are excluded —
+  // their created_at is the device clock, not the server's.
+  const otherLastRead =
+    conv && user
+      ? conv.buyer_id === user.id
+        ? conv.seller_last_read
+        : conv.buyer_last_read
+      : null;
+
   return (
     <div className="mx-auto flex h-[calc(100dvh-8.5rem)] min-h-[420px] w-full max-w-2xl flex-col px-3 py-3 sm:px-4 sm:py-4">
       {/* Header */}
@@ -305,6 +331,11 @@ function ThreadContent() {
 
         {messages.map((m) => {
           const mine = m.sender_id === user?.id;
+          const seen =
+            mine &&
+            otherLastRead !== null &&
+            !m.id.startsWith("temp-") &&
+            Date.parse(m.created_at) <= Date.parse(otherLastRead);
           return (
             <div
               key={m.id}
@@ -326,6 +357,7 @@ function ThreadContent() {
                   }`}
                 >
                   {timeAgo(m.created_at)}
+                  {seen && <span className="font-medium"> · Seen ✓</span>}
                 </p>
               </div>
             </div>

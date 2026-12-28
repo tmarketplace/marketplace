@@ -328,6 +328,44 @@ clears that warning), suite stays **404/404**. Draft (same URL):
 **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
+**28 Dec — SELLER RATINGS & REVIEWS + SEEN ✓ + PWA (free draft;
+RUN-18 pending):** Tony picked three from the menu. **1. Reviews**
+— a `reviews` table (0025): one review per buyer-seller pair,
+written only by buyers with a real thread (the RLS insert policy
+requires a conversation *with a message*, so strangers can't leave
+fake reviews; self-reviews die twice — a check constraint and the
+fact that you can't thread with yourself), public read (social
+proof), author-only edit/delete. `seller_rating()` returns just an
+average + count for the compact **★ 4.8 (12)** pill in the seller
+card on every ad page; the profile page gains a full Reviews
+section (average line, recent reviews with reviewer names, a
+"No reviews yet" empty state) and a `ReviewForm` that only appears
+for signed-in buyers who actually chatted — everyone else gets a
+one-line explainer (guests and the seller see nothing), star
+input, optional 2000-char body, edit / remove your own,
+`router.refresh()` re-renders the server list. **2. Seen ✓** —
+your messages now show "· Seen ✓" once the *other* side's read
+pointer passes them; `conversations` joined the realtime
+publication (same guarded block as 0002) and the chat subscribes
+to its UPDATEs, so the tick flips live the moment the other
+person opens the thread (optimistic temp rows are excluded —
+their timestamp is the device clock, not the server's). **3. PWA**
+— `app/manifest.ts` (installable: standalone, scope, 3 icons),
+`viewport.themeColor` #059669, apple-touch icon; icons generated
+to spec (192/512 rounded corners + a full-bleed maskable + 180
+apple — white T on emerald, corner alpha verified). No service
+worker on purpose: installs don't need one (Next's PWA guide — a
+manifest over HTTPS is the requirement) and an offline cache would
+fight Netlify's instant deploys. Gate: tsc 0, build green, eslint
+**8** pre-existing (ReviewForm follows the async-IIFE pattern —
+zero new problems), `test-chat` **23/23** regression, new
+`test-reviews` = **17 checks** SKIPs until RUN-18 → suite
+**421/421** across 18 files after. Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app** — manifest,
+icons, head tags and the reviews section smoke-verified.
+Remaining: Tony runs `RUN-THIS-IN-SUPABASE-18.sql` → reviews go
+live → then ONE `--prod` on 20 Jan.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table
