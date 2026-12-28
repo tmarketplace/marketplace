@@ -12,17 +12,7 @@ import {
   listingImageUrl,
   type Listing,
 } from "@/lib/listings";
-
-/**
- * Tap-to-edit starters for the popup — the "is this still available?"
- * ask Tony wanted (0024).
- */
-const QUICK_MESSAGES = [
-  "Is this still available?",
-  "What's your lowest price?",
-  "Can I come and see it?",
-  "Is the price fixed?",
-];
+import { POPUP_QUICK_MESSAGES } from "@/lib/quick-messages";
 
 /**
  * "Chat with seller" (0024): the button no longer creates a thread —
@@ -189,13 +179,13 @@ export default function ChatButton({
                 Quick message — tap to edit
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {QUICK_MESSAGES.map((q) => (
+                {POPUP_QUICK_MESSAGES.map((q) => (
                   <button
-                    key={q}
-                    onClick={() => setText(q)}
+                    key={q.label}
+                    onClick={() => setText(q.text)}
                     className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 transition hover:border-emerald-300"
                   >
-                    {q}
+                    {q.label}
                   </button>
                 ))}
               </div>

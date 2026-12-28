@@ -12,6 +12,7 @@ import {
   type Message,
 } from "@/lib/chat";
 import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
+import { CHAT_QUICK_MESSAGES } from "@/lib/quick-messages";
 
 // Mark a thread read using the SERVER clock (mark_conversation_read, added
 // in 0008_chat_read_clock.sql). Message created_at uses the same clock, so a
@@ -340,22 +341,41 @@ function ThreadContent() {
       )}
 
       {/* Composer */}
-      <form onSubmit={send} className="flex gap-2 border-t border-zinc-200 pt-3">
-        <input
-          type="text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={5000}
-          placeholder="Type a message…"
-          className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
-        />
-        <button
-          type="submit"
-          disabled={sending || !text.trim()}
-          className="btn btn-primary shrink-0 px-5 py-2.5 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {sending ? "…" : "Send"}
-        </button>
+      <form onSubmit={send} className="border-t border-zinc-200 pt-3">
+        {/* Quick messages (0024) — the buyer's one-tap starters,
+            directly above the input (Tony's ask). Tapping fills the
+            box so the message can still be edited before sending. */}
+        {conv && conv.buyer_id === user?.id && (
+          <div className="mb-2.5 flex flex-wrap gap-2">
+            {CHAT_QUICK_MESSAGES.map((q) => (
+              <button
+                key={q.label}
+                type="button"
+                onClick={() => setText(q.text)}
+                className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition hover:border-emerald-300 hover:text-emerald-700"
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={5000}
+            placeholder="Type a message…"
+            className="min-w-0 flex-1 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
+          />
+          <button
+            type="submit"
+            disabled={sending || !text.trim()}
+            className="btn btn-primary shrink-0 px-5 py-2.5 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {sending ? "…" : "Send"}
+          </button>
+        </div>
       </form>
     </div>
   );

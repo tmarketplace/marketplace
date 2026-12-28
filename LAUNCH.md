@@ -313,6 +313,21 @@ rows returned") — `test-chat` **23/23** right after, suite now
 Draft (same URL): **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
+**28 Dec — QUICK MESSAGES INSIDE THE CHAT (free draft):**
+Tony's clarification: the popup wasn't quite what he meant — he
+wants the quick messages in the thread itself. The chat composer
+now shows buyer-only chips **directly above the "Type a message…"
+input**: *Is this still available?* · *Is the price fixed?* ·
+*Make an offer* (fills "I'd like to make an offer: ₦" so the amount
+goes in). A shared `src/lib/quick-messages.ts` keeps both surfaces
+in step — the pre-chat popup shows the same three plus *What's your
+lowest price?* and *Can I come and see it?*. Pure UI, no schema
+change: tsc 0, build green, eslint **8** (one below the old 9 —
+the chips now read the chat page's previously-unused `conv`, which
+clears that warning), suite stays **404/404**. Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony reviews → ONE `--prod` on 20 Jan.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table
