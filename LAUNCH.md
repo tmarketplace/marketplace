@@ -156,7 +156,8 @@ users, buyer still reads their own. Gate: tsc 0, build green (37
 routes), eslint 9, test-premium **92/92** → suite **354/354** (only
 test-premium touches `banners`, verified by grep). Draft (same URL):
 **https://tonlists-4fix--tonlists.netlify.app**
-Remaining: Tony reviews the draft → ONE `--prod` on 20 Jan.
+Remaining: **reviewed and approved by Tony 28 Dec** ("perfect, it
+worked great") → ONE `--prod` on 20 Jan = the promote.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
