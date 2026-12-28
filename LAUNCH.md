@@ -131,7 +131,7 @@ Remaining: Tony reviews the draft → ONE `--prod` on 20 Jan = Promote 1
 + Promote 2 + bank transfer + wizard promo + both four-product
 batches, all at once.
 
-**28 Dec — BANNER DASHBOARD FIXES (review round 3; RUN-13 PENDING):**
+**28 Dec — BANNER DASHBOARD FIXES (review round 3; RUN-13 RAN):**
 Tony's review: the "Your banner ads" card never changed state — it
 stayed on *Artwork being prepared* after he activated a banner, and
 after Delete it still showed. Diagnosis against the live DB found
@@ -149,15 +149,14 @@ after every upload, the `?payment=` shortcut still wins); Delete is
 now a tombstone via `0020_banner_lifecycle.sql` — `status = 'removed'`
 disappears from every page (the public policy only ever exposes
 `active`) while the buyer keeps a truthful card: **"Removed — this
-banner is no longer running"**. Pre-RUN-13, Delete falls back to the
-old hard delete. **`RUN-THIS-IN-SUPABASE-13.sql` PENDING** (one
-check-constraint change, pgcheck-validated, idempotent). Gate: tsc 0,
-build green (37 routes), eslint 9, test-premium **89/89** with the
-0020 trio SKIPped (removed banner: anon sees nothing, stranger sees
-nothing, buyer still reads it) → after RUN-13 it's **92/92** and the
-suite **354/354**. Draft (same URL):
+banner is no longer running"**. **`RUN-THIS-IN-SUPABASE-13.sql` RAN
+28 Dec** ("Success. No rows returned") — the 0020 trio is live:
+removed banner invisible to anon even in-window, invisible to other
+users, buyer still reads their own. Gate: tsc 0, build green (37
+routes), eslint 9, test-premium **92/92** → suite **354/354** (only
+test-premium touches `banners`, verified by grep). Draft (same URL):
 **https://tonlists-4fix--tonlists.netlify.app**
-Remaining: RUN-13 → Tony reviews the draft → ONE `--prod` on 20 Jan.
+Remaining: Tony reviews the draft → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
