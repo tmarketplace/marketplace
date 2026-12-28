@@ -159,6 +159,17 @@ test-premium touches `banners`, verified by grep). Draft (same URL):
 Remaining: **reviewed and approved by Tony 28 Dec** ("perfect, it
 worked great") → ONE `--prod` on 20 Jan = the promote.
 
+**28 Dec — PROMOTE ATTEMPTED, STILL CREDIT-BLOCKED:** the full gate
+was run fresh for the promote — tsc 0, build green (37 routes),
+eslint 9 pre-existing, and **354/354** across all 14 runnable test
+files — then one `netlify deploy --prod` was attempted. Netlify
+answered `JSONHTTPError: Forbidden`: the account-credit exhaustion
+block (a *draft* deploy with the same token succeeded the same day,
+so it is credits, not auth). Nothing spent, nothing live. Next:
+credits reset **20–21 Jan** → run the gate again (cheap) → one
+`--prod`; or Tony adds credits/upgrade earlier → promote
+immediately, gate is green now.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table
