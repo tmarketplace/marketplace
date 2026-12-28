@@ -236,7 +236,7 @@ broke nothing). Live smoke: the seller page renders "0 views",
 URL): **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
-**28 Dec — SHARE BUTTONS + SAVED ADS + REPLY BADGE + SIMILAR ADS (free draft; RUN-16 PENDING):**
+**28 Dec — SHARE BUTTONS + SAVED ADS + REPLY BADGE + SIMILAR ADS (free draft; RUN-16 RAN):**
 Tony picked four asks from the menu. **ShareButtons** on every ad
 page: WhatsApp / X / Facebook / Copy link — URLs are built at click
 time from `window.location.origin`, so they work on the draft, the
@@ -268,10 +268,13 @@ the controlled-clock pair proves the 90-day window and the 48h cap
 (reply_count must be exactly 2). Draft smoke: share block + Save
 skeleton + Similar ads all in the HTML, the seller page's
 "1<!-- --> view" line intact, /saved 200, badge correctly absent.
-**`RUN-THIS-IN-SUPABASE-16.sql` SAVED 28 Dec, NOT YET RUN** →
-suite becomes **397/397** across 17 files once it is. Draft (same
-URL): **https://tonlists-4fix--tonlists.netlify.app**
-Remaining: RUN-16 → Tony reviews → ONE `--prod` on 20 Jan.
+**`RUN-THIS-IN-SUPABASE-16.sql` RAN 28 Dec** ("Success. No rows
+returned") — `test-saves` **11/11** and `test-chat` **16/16** right
+after (the controlled-clock pair: exactly 2 in-window replies with
+avg ≈15m — proving both the 90-day window and the 48h cap held),
+suite now **397/397** across 17 runnable files. Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
