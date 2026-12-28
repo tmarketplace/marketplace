@@ -329,7 +329,7 @@ clears that warning), suite stays **404/404**. Draft (same URL):
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
 **28 Dec — SELLER RATINGS & REVIEWS + SEEN ✓ + PWA (free draft;
-RUN-18 pending):** Tony picked three from the menu. **1. Reviews**
+RUN-18 RAN):** Tony picked three from the menu. **1. Reviews**
 — a `reviews` table (0025): one review per buyer-seller pair,
 written only by buyers with a real thread (the RLS insert policy
 requires a conversation *with a message*, so strangers can't leave
@@ -363,8 +363,12 @@ zero new problems), `test-chat` **23/23** regression, new
 **421/421** across 18 files after. Draft (same URL):
 **https://tonlists-4fix--tonlists.netlify.app** — manifest,
 icons, head tags and the reviews section smoke-verified.
-Remaining: Tony runs `RUN-THIS-IN-SUPABASE-18.sql` → reviews go
-live → then ONE `--prod` on 20 Jan.
+**`RUN-THIS-IN-SUPABASE-18.sql` RAN 28 Dec** ("Success. No rows
+returned") — `test-reviews` **17/17** right after (chatted buyers
+can review, public read, average math, duplicates/self/anon/
+unchatted/rating-7 blocked, author edits + delete work, strangers'
+attacks filter to zero), suite now **421/421** across 18 runnable
+files. Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
