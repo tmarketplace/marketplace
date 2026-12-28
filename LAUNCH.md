@@ -118,18 +118,18 @@ prepared* / *Scheduled* / **Live · expires in N days** / *Ended* /
 reference into Notes); settled banner rows on `/admin/payments` gain
 an **"Upload creative →"** shortcut landing on
 `/admin/banners?payment=<id>` preselected. Additive + idempotent,
-validated with libpg-query. **`RUN-THIS-IN-SUPABASE-12.sql` is
-delivered — Tony runs it next**; until then the dashboard shows
-banner payments as "paid — artwork being prepared" (the site works
-both before and after). Gate: tsc 0, build green (37 routes), eslint
-9, test-premium **81/81** with §17c (7 checks: buyer reads their own
-paused banner, stranger/anon cannot, the payment stays readable,
-live unowned banners stay public) SKIPping until RUN-12. Draft (same
-URL): **https://tonlists-4fix--tonlists.netlify.app**
-Remaining: Tony runs RUN-12 → §17c goes live on a test-premium re-run
-→ reviews the draft → ONE `--prod` on 20 Jan = Promote 1 + Promote 2
-+ bank transfer + wizard promo + both four-product batches, all at
-once.
+validated with libpg-query. **`RUN-THIS-IN-SUPABASE-12.sql` RAN 28
+Dec** ("Success. No rows returned") — the dashboard now shows live
+status + expiry. Gate: tsc 0, build green (37 routes), eslint 9,
+test-premium **89/89** — §17c's 8 checks are LIVE (banner order +
+payment success, creative uploaded with buyer + payment, buyer reads
+their own paused banner, stranger/anon cannot, the payment stays
+readable, live unowned banners stay public) — so the suite is now
+**351/351** (was 343). Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony reviews the draft → ONE `--prod` on 20 Jan = Promote 1
++ Promote 2 + bank transfer + wizard promo + both four-product
+batches, all at once.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
