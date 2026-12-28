@@ -29,16 +29,23 @@ bank details + a Paystack button, an admin "Mark as received" list on
 `/admin/payments`, a bank-details editor).
 `RUN-THIS-IN-SUPABASE-10.sql` (0017) RAN 27 Dec ("Success. No rows
 returned") and `test-premium` is **59/59**. Tony reviewed the C1–C4
-draft 27 Dec ("perfect") and asked for the transfer option. Also27
+draft 27 Dec ("perfect") and asked for the transfer option. Also 27
 Dec: the post wizard now shows a green **"Free to post"** banner when
 everything is ₦0 and makes the last step an **either/or pick — Post
 for free** (default) or **⭐ Feature this ad** (picking free keeps the
 promo available later from My ads; choosing feature runs the feature
 checkout right after publishing — instant at ₦0, the `/pay` hub when
-priced). Suite
+priced). Only an explicit **Publish** click can publish — Enter /
+implicit form submission is blocked and the button mirrors the pick
+("Publish ad — free" vs "Publish ad & ⭐ Feature — ₦1,000"). Tony
+raised prices on `/admin/payments` 27 Dec (feature ₦1,000 · pro
+₦2,000 · pack of 5 ₦5,000) and must still enter **bank details** there
+(still NULL — a priced `/pay` order can't be settled without them).
+`test-premium`/`test-checkout` now stash & restore the live pricing
+row instead of resetting it to zeros. Suite
 **314/314**, tsc 0, build green (35 routes), eslint 9 pre-existing.
-Remaining: Tony reviews the bank-transfer draft → ONE `--prod` =
-Promote 2.**
+Remaining: Tony enters his bank details → reviews the draft → ONE
+`--prod` = Promote 2.**
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -72,7 +79,7 @@ Promote 2.**
 - **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
   9 documented pre-existing problems. Latest free draft (all batches):
-  `https://6b319c5c83d3a317ae5b4c35--tonlists.netlify.app`
+  `https://6b31adfde44a4bed082a6d13--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony; PARKED by Tony 26 Dec until the final
   launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
@@ -208,13 +215,19 @@ Promote 2.**
     the public `featured_kobo`) — choosing feature runs the C1
     `featured_ad` checkout right after the ad is created — instant
     grant at ₦0, `/pay` hub when priced; the ad itself is live either
-    way
+    way — and only an explicit Publish click publishes: Enter /
+    implicit submission is blocked, the button mirrors the pick
+  - **Tests respect raised prices (27 Dec):** Tony raised prices on
+    `/admin/payments` (feature ₦1,000 · pro ₦2,000 · pack 5 ₦5,000) —
+    `test-premium`/`test-checkout` stash the live `premium_settings`
+    row, force launch-free for the run, and restore it exactly in
+    `finally` (a hardcoded zero-restore had wiped the config once)
   - Tests: `test-checkout` 15 → **20/20** (chooser URL, hub renders,
     config endpoint, resume malformed/unknown/503 guards);
     `test-premium` 56 → **59/59**. Gate: tsc 0,
     build green **35 routes**, eslint 9 pre-existing, suite
     **314/314**. Latest draft (all batches):
-    `https://6b319c5c83d3a317ae5b4c35--tonlists.netlify.app` (homepage /
+    `https://6b31adfde44a4bed082a6d13--tonlists.netlify.app` (homepage /
     listings / post / my-ads / pay-hub / config all 200)
 - **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
   (4) C1–C4 → (5) RUN-9 → (6) test-featured → (7) Tony's review →

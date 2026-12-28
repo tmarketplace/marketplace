@@ -95,6 +95,10 @@ const throwaway = [oId, sId, xId];
 
 // Track what we dirty so cleanup can always restore it.
 let feeCategory = null; // category whose post_fee_kobo we raise
+// Live pricing row stashed before we force launch-free: prices the owner
+// raised on /admin/payments — and their bank details — must survive this
+// suite instead of being reset to zeros.
+let stashedSettings = null;
 
 try {
   // --- 2. Bootstrap O as owner (trusted service-role path) ------------------
@@ -104,6 +108,24 @@ try {
   check("owner bootstrapped", !bootErr, bootErr?.message);
 
   // --- 3. Launch-free defaults are publicly readable ------------------------
+  // Stash the live row first: if the owner has raised prices (or entered
+  // bank details) on /admin/payments, force launch-free for this run and
+  // put their exact values back in the finally block below.
+  {
+    const { data: liveRow, error: stashErr } = await svc
+      .from("premium_settings").select("*").maybeSingle();
+    if (!stashErr) {
+      stashedSettings = liveRow ?? null;
+      const { error: zeroErr } = await svc
+        .from("premium_settings")
+        .update({
+          free_allowance: 0, featured_kobo: 0, pro_kobo: 0,
+          pack_size: 10, pack_kobo: 0, updated_by: null,
+        })
+        .eq("id", stashedSettings?.id ?? 1);
+      if (zeroErr) console.log("  WARN pricing not zeroed:", zeroErr.message);
+    }
+  }
   const pricing = (await anon.from("premium_settings").select("*")).data?.[0];
   check(
     "anon reads pricing (all ₦0, unlimited allowance)",
@@ -550,19 +572,40 @@ try {
   if (feeCategory) {
     await svc.from("categories").update({ post_fee_kobo: 0 }).eq("name", feeCategory);
   }
-  // Bank columns only exist after RUN-THIS-IN-SUPABASE-10.sql — probing
-  // keeps this restore from erroring on a pre-0017 database.
+  // Put the owner's pricing row back exactly as captured (raised prices,
+  // pack size, bank details) — or the launch-free defaults when we never
+  // managed to stash one, which also clears whatever this run set. Bank
+  // columns only exist after RUN-THIS-IN-SUPABASE-10.sql — probing keeps
+  // this restore from erroring on a pre-0017 database.
   const bankCols = !(await svc
     .from("premium_settings")
     .select("bank_name")
     .limit(1)).error;
+  const restore = stashedSettings
+    ? {
+        free_allowance: stashedSettings.free_allowance,
+        featured_kobo: stashedSettings.featured_kobo,
+        pro_kobo: stashedSettings.pro_kobo,
+        pack_size: stashedSettings.pack_size,
+        pack_kobo: stashedSettings.pack_kobo,
+        updated_by: stashedSettings.updated_by,
+      }
+    : {
+        free_allowance: 0, featured_kobo: 0, pro_kobo: 0,
+        pack_size: 10, pack_kobo: 0, updated_by: null,
+      };
   await svc.from("premium_settings").update({
-    free_allowance: 0, featured_kobo: 0, pro_kobo: 0,
-    pack_size: 10, pack_kobo: 0, updated_by: null,
+    ...restore,
     ...(bankCols
-      ? { bank_name: null, bank_account_number: null, bank_account_name: null }
+      ? stashedSettings
+        ? {
+            bank_name: stashedSettings.bank_name,
+            bank_account_number: stashedSettings.bank_account_number,
+            bank_account_name: stashedSettings.bank_account_name,
+          }
+        : { bank_name: null, bank_account_number: null, bank_account_name: null }
       : {}),
-  }).eq("id", 1);
+  }).eq("id", stashedSettings?.id ?? 1);
   await svc.from("admin_audit_logs").delete().in("actor_id", throwaway);
   await svc.from("admin_staff").delete().in("user_id", throwaway);
   for (const c of [o, s, x]) await c.auth.signOut();

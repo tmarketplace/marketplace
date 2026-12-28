@@ -161,7 +161,22 @@ async function get(path) {
 }
 
 let pricedOrderSet = false;
+let stashedProKobo = null; // owner's pro_kobo, restored instead of 0
 try {
+  // Force pro_kobo to ₦0 for this run: §4 verifies the launch-free
+  // instant grant, but the owner may have raised the price on
+  // /admin/payments — stashed here, restored in the finally below.
+  {
+    const { data, error } = await svc
+      .from("premium_settings").select("pro_kobo").eq("id", 1).maybeSingle();
+    if (!error) {
+      stashedProKobo = data ? Number(data.pro_kobo) : null;
+      const { error: zeroErr } = await svc
+        .from("premium_settings").update({ pro_kobo: 0 }).eq("id", 1);
+      if (zeroErr) console.log("  WARN pro_kobo not zeroed:", zeroErr.message);
+    }
+  }
+
   // --- 3. Auth gates ---------------------------------------------------------
   let r = await post({ purpose: "pro_seller" });
   check("initialize without token -> 401", r.status === 401, `got ${r.status}`);
@@ -308,7 +323,8 @@ try {
 } finally {
   // --- 8. Cleanup: restore pricing, remove throwaway, stop server ------------
   if (pricedOrderSet) {
-    await svc.from("premium_settings").update({ pro_kobo: 0 }).eq("id", 1);
+    await svc.from("premium_settings")
+      .update({ pro_kobo: stashedProKobo ?? 0 }).eq("id", 1);
   }
   await svc.from("admin_audit_logs").delete().eq("actor_id", buyerId);
   await svc.from("admin_staff").delete().eq("user_id", buyerId);

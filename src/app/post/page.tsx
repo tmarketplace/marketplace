@@ -849,7 +849,23 @@ export default function PostPage() {
               </div>
             )}
 
-          <form onSubmit={onSubmit} className="card p-5 sm:p-6">
+          <form
+            onSubmit={onSubmit}
+            className="card p-5 sm:p-6"
+            onKeyDown={(e) => {
+              // Only real button clicks may act: Enter inside any field
+              // (text, the promo radios, selects…) must never implicitly
+              // submit the wizard — publishing takes a Publish click.
+              if (e.key !== "Enter") return;
+              const t = e.target;
+              if (
+                t instanceof HTMLTextAreaElement ||
+                t instanceof HTMLButtonElement
+              )
+                return;
+              e.preventDefault();
+            }}
+          >
             {/* Step 1 — Details */}
             {step === 0 && (
               <div className="flex flex-col gap-4">
@@ -1373,8 +1389,9 @@ export default function PostPage() {
                           )}
                         </span>
                         <span className="mt-0.5 block text-xs text-zinc-500">
-                          Shows it at the top of every list with a Featured
-                          badge for 30 days.
+                          {featuredKobo && featuredKobo > 0
+                            ? "Shows it at the top of every list for 30 days — you pay on the next page, after publishing."
+                            : "Shows it at the top of every list with a Featured badge for 30 days."}
                         </span>
                       </span>
                     </label>
@@ -1414,9 +1431,15 @@ export default function PostPage() {
                 >
                   {busy
                     ? "Publishing…"
-                    : gate && gate.fee_kobo > 0
-                      ? "Publish ad"
-                      : "Publish ad — free"}
+                    : promo === "feature"
+                      ? `Publish ad & ⭐ Feature — ${
+                          featuredKobo && featuredKobo > 0
+                            ? koboToNaira(featuredKobo)
+                            : "free"
+                        }`
+                      : gate && gate.fee_kobo > 0
+                        ? "Publish ad"
+                        : "Publish ad — free"}
                 </button>
               )}
             </div>
