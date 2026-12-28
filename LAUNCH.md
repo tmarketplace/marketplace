@@ -276,7 +276,7 @@ suite now **397/397** across 17 runnable files. Draft (same URL):
 **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
-**28 Dec — CHAT POPUP: THREADS START WITH THEIR FIRST MESSAGE (free draft; RUN-17 PENDING):**
+**28 Dec — CHAT POPUP: THREADS START WITH THEIR FIRST MESSAGE (free draft; RUN-17 RAN):**
 Tony noticed pressing "Chat with seller" created the thread even
 when nothing was typed — empty chats lingered in both inboxes.
 `ChatButton` now opens a popup instead: a "Message the seller"
@@ -303,10 +303,15 @@ thread, whitespace-only/self/anon/missing-listing all rejected, the
 thread dies with the listing. Probe lesson: PostgREST's missing-
 function error reads "could not find the function … in the schema
 cache", not just "does not exist" — probe regexes need both.
-**`RUN-THIS-IN-SUPABASE-17.sql` SAVED 28 Dec, NOT YET RUN** →
-suite **404/404** once it is. Draft (same URL):
-**https://tonlists-4fix--tonlists.netlify.app**
-Remaining: RUN-17 → Tony reviews → ONE `--prod` on 20 Jan.
+Fixture lesson: the moderation trigger re-queues non-admin writes,
+so §13's test ad needed the momentary-admin trick (grant → set
+active → revoke, as in test-stats) before the buyer's RLS could see
+it. **`RUN-THIS-IN-SUPABASE-17.sql` RAN 28 Dec** ("Success. No
+rows returned") — `test-chat` **23/23** right after, suite now
+**404/404** across 17 runnable files, and a live sweep confirms
+**0 empty chats left** in the database (1 real thread, 4 messages).
+Draft (same URL): **https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

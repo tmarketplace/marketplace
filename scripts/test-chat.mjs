@@ -48,6 +48,13 @@ const buyer = buyerAuth.session;
 const seller = sellerAuth.session;
 const stranger = strangerAuth.session;
 
+// Service role for fixture surgery — the moderation trigger re-queues
+// non-admin writes, so §13 grants the seller momentary admin rights
+// (the same trick as test-stats / test-notify).
+const svc = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
 const buyerClient = createClient(url, key, {
   global: { headers: { Authorization: `Bearer ${buyer.access_token}` } },
 });
@@ -274,6 +281,16 @@ if (
   check("second test listing created", !!listing2, l2Err?.message);
 
   if (listing2) {
+    // The moderation trigger re-queues non-admin writes — grant the
+    // seller momentary admin rights so the ad stays visible to the
+    // buyer through public RLS, then revoke (test-stats trick).
+    await svc.from("admin_users").insert({ user_id: seller.user.id });
+    await sellerClient
+      .from("listings")
+      .update({ status: "active" })
+      .eq("id", listing2.id);
+    await svc.from("admin_users").delete().eq("user_id", seller.user.id);
+
     // 1. The first send creates the thread AND its message atomically.
     const { data: first, error: s1 } = await buyerClient.rpc(
       "send_first_message",
