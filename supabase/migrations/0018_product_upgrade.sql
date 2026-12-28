@@ -211,7 +211,7 @@ begin
 
   if p_kind in ('featured_ad','top_ad') then
     if p_listing_id is null then
-      raise exception case when p_kind = 'top_ad'
+      raise exception '%', case when p_kind = 'top_ad'
         then 'Choose an ad to boost' else 'Choose an ad to feature' end;
     end if;
     if not exists (
@@ -314,7 +314,7 @@ begin
   -- Every boost that hangs off an ad validates ownership first.
   if p_purpose in ('featured_ad','top_ad') then
     if p_listing_id is null then
-      raise exception case when p_purpose = 'top_ad'
+      raise exception '%', case when p_purpose = 'top_ad'
         then 'Choose an ad to boost' else 'Choose an ad to feature' end;
     end if;
     if not exists (
@@ -555,7 +555,7 @@ begin
   if p_kind in ('featured_ad','top_ad') and coalesce(p_days, 0) <= 0 then
     -- Revocation path: remove the boost from the ad.
     if p_listing_id is null then
-      raise exception case when p_kind = 'top_ad'
+      raise exception '%', case when p_kind = 'top_ad'
         then 'Choose an ad to unboost' else 'Choose an ad to unfeature' end;
     end if;
     if not exists (select 1 from public.listings where id = p_listing_id) then
