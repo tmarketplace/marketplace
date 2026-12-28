@@ -74,17 +74,6 @@ export default function GoProButton({
 
   if (!visible) return null;
 
-  if (pro) {
-    // The seller page renders its own server-side chip; only show ours
-    // where there is no server data (My ads header).
-    if (!showStatus) return null;
-    return (
-      <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-        ⭐ Pro seller
-      </span>
-    );
-  }
-
   async function upgrade(days: 30 | 365) {
     setOpen(false);
     setBusy(true);
@@ -122,6 +111,79 @@ export default function GoProButton({
       ? monthly * 12 - annual
       : 0;
 
+  // Shared dropdown — the Pro user's badge below opens this same
+  // picker so they can renew or switch to annual (a repeat purchase
+  // stacks from the current end date, it never overlaps).
+  const menu = open && monthly !== null && annual !== null && (
+    <>
+      <div
+        className="fixed inset-0 z-30"
+        aria-hidden
+        onClick={() => setOpen(false)}
+      />
+      <div className="absolute right-0 top-full z-40 mt-1 w-60 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl">
+        <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+          {pro ? "Extend Pro" : "Pro seller"}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void upgrade(30)}
+          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+        >
+          <span>⭐ Monthly · 30 days</span>
+          <span className="text-emerald-700">
+            {monthly > 0 ? `${koboToNaira(monthly)}/mo` : "Free"}
+          </span>
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void upgrade(365)}
+          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+        >
+          <span>⭐ Annual · 365 days</span>
+          <span className="text-emerald-700">
+            {annual > 0 ? `${koboToNaira(annual)}/yr` : "Free"}
+          </span>
+        </button>
+        {yearlySave > 0 && (
+          <p className="px-3 pb-2 pt-2 text-[10px] leading-relaxed text-emerald-700">
+            Annual saves you {koboToNaira(yearlySave)} a year.
+          </p>
+        )}
+        <p className="px-3 pb-2 pt-1 text-[10px] leading-relaxed text-zinc-400">
+          {pro
+            ? "Adds to the end of your current Pro time."
+            : "Pro badge, more active ads, analytics and discounted promotions."}
+        </p>
+      </div>
+    </>
+  );
+
+  // The seller page renders its own server-side chip; only show ours
+  // where there is no server data (My ads header).
+  if (pro && !showStatus) return null;
+
+  if (pro) {
+    // Already Pro: the badge doubles as the plan picker — renewing or
+    // switching to annual extends the same subscription.
+    return (
+      <span className="relative flex flex-col gap-1">
+        <button
+          type="button"
+          disabled={busy || !loaded}
+          onClick={() => (legacy ? void upgrade(30) : setOpen((v) => !v))}
+          className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:border-amber-300 disabled:opacity-50"
+        >
+          ⭐ Pro seller {busy ? "…" : "▾"}
+        </button>
+        {menu}
+        {error && <span className="text-[11px] text-red-600">{error}</span>}
+      </span>
+    );
+  }
+
   return (
     <span className="relative flex flex-col gap-1">
       <button
@@ -132,53 +194,7 @@ export default function GoProButton({
       >
         {loaded ? label : "…"}
       </button>
-
-      {open && monthly !== null && annual !== null && (
-        <>
-          <div
-            className="fixed inset-0 z-30"
-            aria-hidden
-            onClick={() => setOpen(false)}
-          />
-          <div className="absolute right-0 top-full z-40 mt-1 w-60 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl">
-            <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
-              Pro seller
-            </p>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void upgrade(30)}
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
-            >
-              <span>⭐ Monthly · 30 days</span>
-              <span className="text-emerald-700">
-                {monthly > 0 ? `${koboToNaira(monthly)}/mo` : "Free"}
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void upgrade(365)}
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
-            >
-              <span>⭐ Annual · 365 days</span>
-              <span className="text-emerald-700">
-                {annual > 0 ? `${koboToNaira(annual)}/yr` : "Free"}
-              </span>
-            </button>
-            {yearlySave > 0 && (
-              <p className="px-3 pb-2 pt-2 text-[10px] leading-relaxed text-emerald-700">
-                Annual saves you {koboToNaira(yearlySave)} a year.
-              </p>
-            )}
-            <p className="px-3 pb-2 pt-1 text-[10px] leading-relaxed text-zinc-400">
-              Pro badge, more active ads, analytics and discounted
-              promotions.
-            </p>
-          </div>
-        </>
-      )}
-
+      {menu}
       {error && <span className="text-[11px] text-red-600">{error}</span>}
     </span>
   );

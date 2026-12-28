@@ -267,6 +267,29 @@ export default function Home() {
         <BannerSlot placement="homepage" />
       </div>
 
+      {/* Advertise with us (0018) — the self-serve entry point for
+          businesses: every paid product lives on /pricing */}
+      <section className="mx-auto w-full max-w-6xl px-4 pt-6">
+        <div className="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-zinc-900">
+              Advertise on Tonlists
+            </h2>
+            <p className="mt-1 max-w-xl text-sm text-zinc-600">
+              Put your business in front of thousands of buyers — homepage
+              and category banner spots, plus Featured and Top Ads that
+              push your listings to the top.
+            </p>
+          </div>
+          <Link
+            href="/pricing#advertising"
+            className="btn btn-primary shrink-0 px-5 py-2.5 text-sm"
+          >
+            See advertising options →
+          </Link>
+        </div>
+      </section>
+
       {/* Categories */}
       <section className="mx-auto w-full max-w-6xl px-4 pt-10">
         <div className="flex items-baseline justify-between gap-3">

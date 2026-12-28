@@ -85,12 +85,27 @@ RUN-11: tsc 0, build green (37 routes), eslint 9 pre-existing, suite
 test-featured §5b = 4, test-checkout §5b = 3; +29 total) are live, plus
 one test-checkout assertion fix (the initialize route answers
 `status: "checkout"` with the `/pay` URL for priced orders, not
-`pending`). New draft:
+`pending`). Pre-review draft:
 **https://6b31d363a5f6ebc15b220d9c--tonlists.netlify.app**
-Remaining: Tony sets the new prices on `/admin/payments` (7-day,
-14-day, Top Ad, Banner — annual already seeded at monthly × 10) →
-reviews the draft → ONE `--prod` on 20 Jan = Promote 1 + Promote 2 +
-bank transfer + wizard promo + this batch, all at once.
+
+**28 Dec — PRICES SET + review round 1 (current draft):** Tony set
+every new price on `/admin/payments`: Featured 7d **₦2,000** · 14d
+**₦3,500** · 30d **₦7,000** (raised from ₦1,000) · Pro monthly
+**₦2,000** · annual **₦20,000** · Top Ad **₦5,000** (`top_ad_days`
+7) · Banner **₦10,000**. First review found two gaps, both fixed and
+deployed to a free draft: **(1)** an existing Pro user's Go Pro entry
+was a static badge (Tony's account was granted Pro on 27 Dec, so the
+plan picker vanished) — the My ads badge is now clickable and opens
+the same Monthly/Annual picker ("Extend Pro"; repeat purchases stack
+from the current end date, never overlap); **(2)** the homepage had no
+advertising entry — added an **"Advertise on Tonlists"** band under
+the hero linking to `/pricing#advertising` (the pricing Banner section
+got that anchor). Gate: tsc 0, build green (37 routes), eslint 9
+pre-existing — UI-only batch, suite unchanged at **343/343**. Current
+draft: **https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony reviews this draft → ONE `--prod` on 20 Jan = Promote 1
++ Promote 2 + bank transfer + wizard promo + both four-product
+batches, all at once.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

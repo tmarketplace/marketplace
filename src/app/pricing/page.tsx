@@ -43,14 +43,16 @@ function Benefit({ children }: { children: React.ReactNode }) {
 function Section({
   title,
   intro,
+  id,
   children,
 }: {
   title: string;
   intro: string;
+  id?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section>
+    <section id={id}>
       <h2 className="text-xl font-bold text-zinc-900">{title}</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-500">{intro}</p>
       <div className="mt-5">{children}</div>
@@ -299,6 +301,7 @@ export default function PricingPage() {
 
         {/* ---------------- Banner Advertising ---------------- */}
         <Section
+          id="advertising"
           title="Banner Advertising"
           intro="Businesses pay to display banners on your platform — we run the campaign for you once the order is in."
         >
