@@ -200,7 +200,7 @@ post-RUN-14). Live smoke: real UA → `counted:true`, bot →
 eslint 9. Draft (same URL): **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
-**28 Dec — PROFILE VIEWS + FOLLOW SELLERS (free draft; RUN-15 PENDING):**
+**28 Dec — PROFILE VIEWS + FOLLOW SELLERS (free draft; RUN-15 RAN):**
 Tony's next two asks: count profile views like ad views, and let
 anyone follow a seller. `0022_follows_profile_views.sql` adds
 `profiles.views_count` + `bump_profile_view()` — same rules as 0021
@@ -221,13 +221,20 @@ double-clicks are a no-op. New **/following** page (header nav link,
 desktop + mobile): the sellers you follow — "Following since" read
 from the follows row, not the profile — plus their latest 24 active
 ads. `/api/track` gained `kind="profile"`. Gate: tsc 0, build
-green, eslint 9; `test-stats` **16/16** with the 0022 profile checks
-SKIPped (→ 18 after RUN-15); new `test-follows` SKIPs entirely (→ 10
-after RUN-15) — probe lesson: PostgREST HEAD requests hide the 404
-body, so the table probe must be a plain select. Suite **370** now
-→ **382** after RUN-15. Draft (same URL):
-**https://tonlists-4fix--tonlists.netlify.app**
-Remaining: RUN-15 → Tony reviews → ONE `--prod` on 20 Jan.
+green, eslint 9; `test-stats` **18/18** (the 0022 profile checks
+lit up when RUN-15 ran) and the new `test-follows` **11/11**
+(follow/unfollow, public follower counts, duplicates + self-follow
+blocked, anon blocked, the seller cannot remove followers, follows
+cascade with the account) — probe lesson: PostgREST HEAD requests
+hide the 404 body, so the table probe must be a plain select.
+**`RUN-THIS-IN-SUPABASE-15.sql` RAN 28 Dec** ("Success. No rows
+returned") — suite now **383/383** (one more than the 382 estimated
+at ship time: test-follows ended up with 11 checks, not 10;
+spot-checked test-user-admin 27/27 post-RUN-15, the additive column
+broke nothing). Live smoke: the seller page renders "0 views",
+`kind="profile"` → `counted:true`, /following 200. Draft (same
+URL): **https://tonlists-4fix--tonlists.netlify.app**
+Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
