@@ -200,6 +200,35 @@ post-RUN-14). Live smoke: real UA → `counted:true`, bot →
 eslint 9. Draft (same URL): **https://tonlists-4fix--tonlists.netlify.app**
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
+**28 Dec — PROFILE VIEWS + FOLLOW SELLERS (free draft; RUN-15 PENDING):**
+Tony's next two asks: count profile views like ad views, and let
+anyone follow a seller. `0022_follows_profile_views.sql` adds
+`profiles.views_count` + `bump_profile_view()` — same rules as 0021
+(atomic increment, SECURITY DEFINER, execute revoked from
+anon/authenticated so only the server bumps; the owner's own visits
+never count) — and a `follows` table: PK `(follower_id, seller_id)`
+makes double-follows impossible, self-follow is blocked twice (RLS
+with_check + check constraint), unfollow is limited to your own
+rows, follows are publicly readable on purpose (follower counts are
+social proof and back the Following page), seller_id index for
+counts, policies drop-if-exists so the file stays idempotent.
+Seller profiles now show **"N views"** next to member-since (hidden
+until RUN-15; a fallback select keeps the page rendering when the
+column doesn't exist) plus a **Follow button with the live follower
+count** — "Your profile" for the owner, "Sign up to follow" when
+logged out, optimistic toggle with upsert `ignoreDuplicates` so
+double-clicks are a no-op. New **/following** page (header nav link,
+desktop + mobile): the sellers you follow — "Following since" read
+from the follows row, not the profile — plus their latest 24 active
+ads. `/api/track` gained `kind="profile"`. Gate: tsc 0, build
+green, eslint 9; `test-stats` **16/16** with the 0022 profile checks
+SKIPped (→ 18 after RUN-15); new `test-follows` SKIPs entirely (→ 10
+after RUN-15) — probe lesson: PostgREST HEAD requests hide the 404
+body, so the table probe must be a plain select. Suite **370** now
+→ **382** after RUN-15. Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app**
+Remaining: RUN-15 → Tony reviews → ONE `--prod` on 20 Jan.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table

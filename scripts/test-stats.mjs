@@ -1,9 +1,12 @@
-// Ad stats (0021): view/click counters on listings + who may bump them.
+// Ad stats (0021) + profile views (0022): view/click counters on
+// listings, the view counter on profiles, and who may bump them.
 //
 // The pure checks (payload validation, bot detection) always run.
-// The database checks need bump_listing_stat() and the counter
-// columns from RUN-THIS-IN-SUPABASE-14.sql — probed first, SKIPs
-// cleanly until then (same pattern as test-premium's 0019/0020).
+// The listing database checks need bump_listing_stat() from
+// RUN-THIS-IN-SUPABASE-14.sql; the profile checks need
+// bump_profile_view() from RUN-THIS-IN-SUPABASE-15.sql. Both are
+// probed first and SKIP cleanly until run (same pattern as
+// test-premium's 0019/0020).
 import { readFileSync } from "node:fs";
 
 const env = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
@@ -41,9 +44,10 @@ check(
   JSON.stringify([isAdStatId("not-a-uuid"), isAdStatId(42), isAdStatId(null)]),
 );
 check(
-  "stat kinds: view and click only",
+  "stat kinds: view, click and profile only",
   isAdStatKind("view") &&
     isAdStatKind("click") &&
+    isAdStatKind("profile") &&
     !isAdStatKind("impression") &&
     !isAdStatKind(1),
 );
@@ -189,6 +193,32 @@ if (probe.error && /does not exist|could not find/i.test(probe.error.message)) {
     p_kind: "view",
   });
   check("unknown uuid is a safe no-op", !ghost.error, ghost.error?.message);
+
+  // -------------------------------------------------- 0022 profile views --
+  // Own probe: the profile counter arrives with RUN-15, so these two
+  // checks light up only after RUN-THIS-IN-SUPABASE-15.sql has run.
+  const probeP = await svc.rpc("bump_profile_view", { p_id: zero });
+  if (probeP.error && /does not exist|could not find/i.test(probeP.error.message)) {
+    console.log("  SKIP  0022 profile views (run RUN-THIS-IN-SUPABASE-15.sql)");
+  } else if (probeP.error) {
+    check("bump_profile_view callable", false, probeP.error.message);
+  } else {
+    const anonP = await anon.rpc("bump_profile_view", { p_id: u.user.id });
+    check("anon cannot bump profile views", !!anonP.error, anonP.error?.message);
+
+    await svc.rpc("bump_profile_view", { p_id: u.user.id });
+    await svc.rpc("bump_profile_view", { p_id: u.user.id });
+    const { data: pv } = await owner
+      .from("profiles")
+      .select("views_count")
+      .eq("id", u.user.id)
+      .maybeSingle();
+    check(
+      "profile views land and the seller can read them",
+      pv?.views_count === 2,
+      JSON.stringify(pv),
+    );
+  }
 
   // Cleanup: the listing first, then the throwaway's admin rights and
   // account (admin_users cascades with the user anyway).

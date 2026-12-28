@@ -1,11 +1,14 @@
-// Shared logic for the ad view/click counters (0021): what counts as
-// a trackable hit, and how to bump it. Kept pure so the tests can
-// import it directly — node strips the types.
+// Shared logic for the ad view/click counters (0021/0022): what
+// counts as a trackable hit, and how to bump it. Kept pure so the
+// tests can import it directly — node strips the types.
 //
 // Counting lives server-side in POST /api/track: the browser sends
 // the beacon, this module decides whether the hit is legitimate.
+//   view     → a listing page was opened (id = listing id)
+//   click    → "Chat with seller" was pressed (id = listing id)
+//   profile  → a seller profile page was opened (id = profile/user id)
 
-export const AD_STAT_KINDS = ["view", "click"] as const;
+export const AD_STAT_KINDS = ["view", "click", "profile"] as const;
 export type AdStatKind = (typeof AD_STAT_KINDS)[number];
 
 const UUID_RE =

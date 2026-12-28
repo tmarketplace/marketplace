@@ -7,22 +7,34 @@ import { timeAgo } from "@/lib/listings";
 import ListingCard from "@/components/ListingCard";
 import GoProButton from "@/components/GoProButton";
 import PaymentReturn from "@/components/PaymentReturn";
+import FollowButton from "@/components/FollowButton";
+import ViewTracker from "@/components/ViewTracker";
 
 type Seller = {
   id: string;
   full_name: string | null;
   verified: boolean;
   created_at: string;
+  /** 0022 — absent until RUN-15 has run ("not tracked yet"). */
+  views_count?: number | null;
 };
 
 async function getSeller(id: string): Promise<Seller | null> {
   // profiles are publicly readable (0001); `verified` is staff-set only
   // (0011), so a seller can never badge themselves.
-  const { data } = await supabase
+  let { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, verified, created_at")
+    .select("id, full_name, verified, created_at, views_count")
     .eq("id", id)
     .maybeSingle();
+  if (error && /views_count/i.test(error.message)) {
+    // 0022 not run yet — the profile page must still render
+    ({ data, error } = await supabase
+      .from("profiles")
+      .select("id, full_name, verified, created_at")
+      .eq("id", id)
+      .maybeSingle());
+  }
   return (data as Seller | null) ?? null;
 }
 
@@ -140,6 +152,8 @@ async function SellerContent({
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
       <PaymentReturn message="✅ Payment received — you're a Pro seller now." />
+      {/* 0022 — one profile-view beacon per visit (never the owner's own) */}
+      <ViewTracker targetId={seller.id} ownerId={seller.id} kind="profile" />
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-zinc-500">
         <Link href="/listings" className="hover:text-emerald-700">
           All ads
@@ -182,6 +196,17 @@ async function SellerContent({
             <span>
               {ads.length} active ad{ads.length === 1 ? "" : "s"}
             </span>
+            {/* 0022 — hidden until RUN-15 adds the column */}
+            {(seller.views_count ?? null) !== null && (
+              <>
+                <span aria-hidden className="mx-1.5">
+                  ·
+                </span>
+                <span>
+                  {seller.views_count} view{seller.views_count === 1 ? "" : "s"}
+                </span>
+              </>
+            )}
           </p>
           {seller.verified && (
             <p className="mt-1.5 text-xs text-emerald-700">
@@ -191,6 +216,7 @@ async function SellerContent({
         </div>
 
         <div className="flex flex-col gap-2 sm:items-end">
+          <FollowButton sellerId={id} />
           <GoProButton sellerId={id} />
           <Link
             href="/post"

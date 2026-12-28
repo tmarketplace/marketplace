@@ -1,10 +1,12 @@
-// POST /api/track — counts ad views and clicks for sellers (0021).
+// POST /api/track — counts ad views, ad clicks and profile views
+// for sellers (0021/0022).
 //
 // The browser fires this beacon itself: a view when a listing page
 // mounts (ViewTracker), a click when "Chat with seller" is pressed
-// (ChatButton). The route validates the payload, drops obvious bots,
-// then bumps an atomic counter in the database with the service
-// role — the public anon key cannot inflate anyone's numbers.
+// (ChatButton), a profile view when a seller page mounts. The route
+// validates the payload, drops obvious bots, then bumps an atomic
+// counter in the database with the service role — the public anon
+// key cannot inflate anyone's numbers.
 //
 // The beacon is best-effort: every failure path answers 200/400/503
 // with { ok: false } and never surfaces an error to the reader.
@@ -51,12 +53,13 @@ export async function POST(req: Request) {
   const svc = getService();
   if (!svc) return json(503, { ok: false, reason: "not_configured" });
 
-  // Atomic increment (0021). Pre-RUN-14 the function doesn't exist
-  // yet — a failed count is not an error the reader should ever see.
-  const { error } = await svc.rpc("bump_listing_stat", {
-    p_id: id,
-    p_kind: kind,
-  });
+  // Atomic increments (0021/0022). Pre-RUN the functions may not
+  // exist yet — a failed count is not an error the reader should
+  // ever see.
+  const { error } =
+    kind === "profile"
+      ? await svc.rpc("bump_profile_view", { p_id: id })
+      : await svc.rpc("bump_listing_stat", { p_id: id, p_kind: kind });
   if (error) {
     console.error(`track: could not bump ${kind} for ${id}: ${error.message}`);
     return json(200, { ok: false, reason: "bump_failed" });
