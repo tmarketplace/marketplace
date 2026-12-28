@@ -23,6 +23,8 @@ const PURPOSE_LABEL: Record<string, string> = {
   featured_ad: "Featured ad",
   pro_seller: "Pro seller",
   ad_allowance: "Ad pack",
+  top_ad: "Top Ad boost",
+  banner_ad: "Banner advertising",
 };
 
 type OrderRow = {

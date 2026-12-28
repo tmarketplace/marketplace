@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { loadPublicCatalog } from "@/lib/catalog";
 import { stateFromLocation } from "@/lib/locations";
+import BannerSlot from "@/components/BannerSlot";
 import ListingCard from "@/components/ListingCard";
 
 // Friendly icons for the seeded categories; new/renamed categories get a
@@ -26,22 +27,24 @@ function categoryIcon(name: string): string {
 async function LatestAds() {
   await connection(); // fresh listings on every request
 
-  // Live boosts first (0016); when that migration hasn't run yet the order
-  // fails and we fall back to plain newest-first.
-  let { data: listings, error } = await supabase
-    .from("listings")
-    .select("*")
-    .eq("status", "active")
-    .order("listings_featured_rank", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(8);
-  if (error) {
-    ({ data: listings, error } = await supabase
+  // Live boosts first — Featured above Top Ad above normal (0016 + 0018).
+  // When a migration hasn't run yet the order fails and we drop one level
+  // at a time instead of breaking the page.
+  const fetchLatest = (ranks: number) => {
+    let q = supabase
       .from("listings")
       .select("*")
-      .eq("status", "active")
-      .order("created_at", { ascending: false })
-      .limit(8));
+      .eq("status", "active");
+    if (ranks >= 1) q = q.order("listings_featured_rank", { ascending: false });
+    if (ranks >= 2) q = q.order("listings_top_rank", { ascending: false });
+    return q.order("created_at", { ascending: false }).limit(8);
+  };
+  let { data: listings, error } = await fetchLatest(2);
+  if (error && /listings_top_rank/i.test(error.message)) {
+    ({ data: listings, error } = await fetchLatest(1)); // 0018 not run yet
+  }
+  if (error && /listings_featured_rank/i.test(error.message)) {
+    ({ data: listings, error } = await fetchLatest(0)); // 0016 not run yet
   }
 
   if (!listings || listings.length === 0) {
@@ -258,6 +261,11 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* Sponsor banner (0018) — nothing renders when no banner is live */}
+      <div className="mx-auto w-full max-w-6xl px-4 pt-6">
+        <BannerSlot placement="homepage" />
+      </div>
 
       {/* Categories */}
       <section className="mx-auto w-full max-w-6xl px-4 pt-10">

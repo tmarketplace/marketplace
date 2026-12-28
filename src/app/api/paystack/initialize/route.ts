@@ -1,5 +1,6 @@
-// POST /api/paystack/initialize — starts a checkout for one of the four
-// paid intents (posting fee, featured ad, Pro seller, ad-allowance pack).
+// POST /api/paystack/initialize — starts a checkout for one of the paid
+// intents (posting fee, Featured Ad, Top Ad, Pro seller, ad-allowance
+// pack, Banner advertising).
 //
 // The browser sends its Supabase session token; the order itself is priced
 // server-side by create_payment_order() from premium_settings / categories
@@ -28,6 +29,8 @@ const PURPOSES = [
   "featured_ad",
   "pro_seller",
   "ad_allowance",
+  "top_ad",
+  "banner_ad",
 ] as const;
 
 const REF_RE = /^[A-Za-z0-9_-]{8,120}$/;
@@ -37,6 +40,8 @@ type InitBody = {
   listingId?: string | null;
   category?: string | null;
   returnTo?: string | null;
+  /** Boost length for featured_ad (7/14/30) / pro_seller (30/365). */
+  days?: number | null;
   /** "chooser" (default) → local /pay hub; "paystack" → hosted checkout. */
   method?: string;
   /** Resume an existing pending order instead of creating one. */
@@ -202,10 +207,22 @@ export async function POST(request: Request): Promise<Response> {
       return json(400, { status: "error", error: "unknown purpose" });
     }
 
+    // days is only forwarded when the caller sent a valid one — older
+    // databases (pre RUN-11) don't have the 4-arg create_payment_order
+    // yet, and the default flows don't need it.
+    const days =
+      typeof body?.days === "number" &&
+      Number.isInteger(body.days) &&
+      body.days > 0 &&
+      body.days <= 365
+        ? body.days
+        : null;
+
     const { data, error } = (await asUser.rpc("create_payment_order", {
       p_purpose: purpose,
       p_listing_id: body?.listingId ?? null,
       p_category: body?.category ?? null,
+      ...(days !== null ? { p_days: days } : {}),
     })) as { data: OrderRow | null; error: { message: string } | null };
 
     if (error || !data?.reference) {

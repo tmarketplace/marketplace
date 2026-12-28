@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { Listing } from "@/lib/listings";
-import { formatPrice, isFeatured, listingCoverImage, purposeLabel, propertySpecs, timeAgo } from "@/lib/listings";
+import { formatPrice, isFeatured, isTop, listingCoverImage, purposeLabel, propertySpecs, timeAgo } from "@/lib/listings";
 
 export default function ListingCard({ listing }: { listing: Listing }) {
   const imageUrl = listingCoverImage(listing);
   const specs = propertySpecs(listing);
   const featured = isFeatured(listing);
+  const top = isTop(listing);
 
   // Badge priority: New/Used for goods, For Sale/For Rent for property
   const badgeText =
@@ -56,6 +57,16 @@ export default function ListingCard({ listing }: { listing: Listing }) {
       {featured && (
         <span className="absolute right-2 top-2 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
           ⭐ Featured
+        </span>
+      )}
+
+      {top && (
+        <span
+          className={`absolute right-2 ${
+            featured ? "top-8" : "top-2"
+          } rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white`}
+        >
+          🔝 Top
         </span>
       )}
 

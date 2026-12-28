@@ -15,6 +15,7 @@ export type Listing = {
   status: string;
   created_at: string;
   featured_until?: string | null;
+  top_until?: string | null;
 };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -89,6 +90,14 @@ export function isFeatured(listing: {
   return (
     !!listing.featured_until && new Date(listing.featured_until) > new Date()
   );
+}
+
+/** True while a Top Ad boost is live (0018) — ranks above normal ads,
+ *  below Featured. */
+export function isTop(listing: {
+  top_until?: string | null;
+}): boolean {
+  return !!listing.top_until && new Date(listing.top_until) > new Date();
 }
 
 export function formatPrice(price: number): string {

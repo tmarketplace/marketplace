@@ -43,6 +43,7 @@ const NAV: { href: string; label: string; permission: string | null }[] = [
   { href: "/admin/ads", label: "All ads", permission: "ads.view" },
   { href: "/admin/reports", label: "Reports", permission: "reports.view" },
   { href: "/admin/payments", label: "Payments & pricing", permission: "payments.view" },
+  { href: "/admin/banners", label: "Banners", permission: "payments.manage" },
   { href: "/admin/catalog", label: "Categories & locations", permission: "settings.manage" },
   { href: "/admin/staff", label: "Staff & roles", permission: "staff.manage" },
   { href: "/admin/audit", label: "Audit log", permission: "audit.view" },

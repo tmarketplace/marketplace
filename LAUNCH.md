@@ -45,8 +45,46 @@ raised prices on `/admin/payments` 27 Dec (feature ₦1,000 · pro
 00998888 · Tonlists), so the paid path works end to end.
 `test-premium`/`test-checkout` now stash & restore the live pricing
 row instead of resetting it to zeros. Suite
-**314/314**, tsc 0, build green (35 routes), eslint 9 pre-existing.
+**314/314**, tsc 0, build green, eslint 9 pre-existing.
 Remaining: Tony reviews the draft → ONE `--prod` = Promote 2.**
+
+**28 Dec — FOUR-PRODUCT UPGRADE (current batch, built + tested + on a
+free draft):** the premium system now sells four products.
+**1. Featured Ad ×3** — 7 / 14 / 30-day tiers, each its own price
+(`featured_7_kobo`, `featured_14_kobo`, `featured_kobo` = the 30-day
+tier, price unchanged); the ⭐ Feature button on My ads / listing pages
+is now a boost picker (7/14/30 + Top Ad), the post wizard's ⭐ pick
+still runs the 30-day tier. **2. Top Ad** — ranks above normal ads but
+below Featured via the new `listings_top_rank` computed column; price
+`top_ad_kobo`, duration `top_ad_days` (both admin-set); Top badge on
+cards; ordering is now featured > top > normal on the homepage,
+/listings and seller pages. **3. Pro Seller ×2** — Monthly
+(`pro_kobo`, unchanged) + Annual (`pro_annual_kobo`, seeded at
+monthly × 10); the Go Pro button is a plan picker with an
+annual-savings hint. **4. Banner (admin-managed)** — buyer pays the
+`banner_ad` purpose (a ₦0 order records the request without granting
+anything), Tony uploads the creative from the new **`/admin/banners`**
+(image → `banners` storage bucket, homepage/category placement, start /
+end window, pause / resume / delete); `BannerSlot` shows live banners
+under the homepage hero and above the /listings grid. Plus a public
+**`/pricing`** page (linked from Header + Footer) showing the table —
+ready-gated so pre-RUN-11 its new cards show "—" with disabled CTAs —
+and the existing buy entry points (My ads, post wizard, Go Pro) are
+kept. `/admin/payments` gained the new price fields (7-day, 14-day,
+Top price + days, Pro annual, banner; gated the same way) and Top Ad
+in the manual-grant form. **No schema renames** — everything is
+additive (`featured_kobo` stays the 30-day tier, `pro_kobo` stays
+monthly), so the site and the suite stay green both BEFORE and AFTER
+RUN-11. Migration `0018_product_upgrade.sql` →
+`RUN-THIS-IN-SUPABASE-11.sql` **delivered to the Desktop, NOT YET
+RUN**. Gate: tsc 0, build green (37 routes), eslint 9 pre-existing,
+suite **314/314** — the three new sections (test-premium §17b,
+test-featured §5b, test-checkout §5b) SKIP until RUN-11, then
+auto-activate (target: 314 + ~20 new checks). New draft:
+**https://6b31d363a5f6ebc15b220d9c--tonlists.netlify.app**
+Remaining: Tony runs RUN-11 → new checks activate → review the draft →
+ONE `--prod` on 20 Jan = Promote 1 + Promote 2 + bank transfer +
+wizard promo + this batch, all at once.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
@@ -79,8 +117,9 @@ Remaining: Tony reviews the draft → ONE `--prod` = Promote 2.**
   back to a text box so the param is never silently dropped
 - **Tests: 222/222** (167 baseline + 21 `test-cities` + 34
   `test-locations`); tsc 0, `next build` 30 routes, eslint exactly the
-  9 documented pre-existing problems. Latest free draft (all batches):
-  `https://6b31b448fd0a5b6bea5421fb--tonlists.netlify.app`
+  9 documented pre-existing problems. Latest free draft (all batches,
+  updated 28 Dec):
+  `https://6b31d363a5f6ebc15b220d9c--tonlists.netlify.app`
 - **Remaining in this batch:** A5 (Google site-verification meta —
   needs the tag from Tony; PARKED by Tony 26 Dec until the final
   launch push). Then ONE `netlify deploy --prod` on 20 Jan = Promote 1
@@ -228,10 +267,10 @@ Remaining: Tony reviews the draft → ONE `--prod` = Promote 2.**
   - Tests: `test-checkout` 15 → **20/20** (chooser URL, hub renders,
     config endpoint, resume malformed/unknown/503 guards);
     `test-premium` 56 → **59/59**. Gate: tsc 0,
-    build green **35 routes**, eslint 9 pre-existing, suite
-    **314/314**. Latest draft (all batches):
-    `https://6b31b448fd0a5b6bea5421fb--tonlists.netlify.app` (homepage /
-    listings / post / my-ads / pay-hub / config all 200)
+    build green, eslint 9 pre-existing, suite
+    **314/314**. Latest draft (all batches, 28 Dec):
+    `https://6b31d363a5f6ebc15b220d9c--tonlists.netlify.app` (homepage /
+    pricing / listings / admin-banners / config all 200)
 - **Next in order:** ~~(1) run SQL → (2) test-premium → (3) B2 →
   (4) C1–C4 → (5) RUN-9 → (6) test-featured → (7) Tony's review →
   (8) RUN-10 → (9) test-premium 59~~ **ALL DONE 26–27 Dec** →

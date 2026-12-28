@@ -1,14 +1,16 @@
-// C1/C3 test for the featured-first ordering (0016) and the public Pro
-// check (0015):
+// C1/C3 test for the featured-first ordering (0016), the public Pro
+// check (0015) and the Top Ad ordering (0018):
 //   computed column exists -> two throwaway ads -> plain order while both
 //   are unfeatured -> grant a boost -> featured ad jumps to the top ->
 //   is_pro_seller flips after a grant -> an EXPIRED boost drops back out
-//   of the top slot (the whole point of the computed column) -> cleanup.
+//   of the top slot (the whole point of the computed column) -> Top Ad
+//   ranks above normal ads but below Featured -> cleanup.
 //
 // Requires SUPABASE_SERVICE_ROLE_KEY in .env.local (throwaway owner,
 // cleaned up) — SKIPs otherwise, and SKIPs until
-// RUN-THIS-IN-SUPABASE-9.sql has been run. Assumes launch-state pricing
-// (every fee ₦0, allowance unlimited), like the rest of the suite.
+// RUN-THIS-IN-SUPABASE-9.sql has been run (the Top Ad section additionally
+// SKIPs until RUN-THIS-IN-SUPABASE-11.sql has run). Assumes launch-state
+// pricing (every fee ₦0, allowance unlimited), like the rest of the suite.
 import { readFileSync } from "node:fs";
 
 // Load .env.local (node doesn't read it automatically)
@@ -191,6 +193,77 @@ check(
   !o.error && o.ids[0] === adControl,
   o.error?.message ?? JSON.stringify(o.ids),
 );
+
+// --- 5b. Top Ad ordering (0018): top > normal, featured > top ---------------
+// Probe for the second computed column; a pre-RUN-11 database doesn't
+// have listings_top_rank yet, which is our skip signal.
+const topProbe = await anon
+  .from("listings")
+  .select("id, listings_top_rank")
+  .limit(1);
+if (topProbe.error && /listings_top_rank/i.test(topProbe.error.message)) {
+  console.log("  SKIP  top-ad ordering (run RUN-THIS-IN-SUPABASE-11.sql)");
+} else {
+  const orderIdsFull = async () => {
+    const { data, error } = await anon
+      .from("listings")
+      .select("id, listings_featured_rank, listings_top_rank")
+      .in("id", [adFeatured, adControl])
+      .order("listings_featured_rank", { ascending: false })
+      .order("listings_top_rank", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (error) return { error, ids: [], rows: [] };
+    return { error: null, ids: data.map((r) => r.id), rows: data };
+  };
+
+  // a Top Ad alone lifts the OLDER ad above the newer plain control.
+  const { error: topErr } = await svc.rpc("admin_grant_entitlement", {
+    p_user_id: ownerId,
+    p_kind: "top_ad",
+    p_days: 14,
+    p_listing_id: adFeatured,
+  });
+  check("top boost granted", !topErr, topErr?.message);
+  let t = await orderIdsFull();
+  check(
+    "top-boosted ad sorts above the plain control",
+    !t.error && t.ids[0] === adFeatured,
+    t.error?.message ?? JSON.stringify(t.ids),
+  );
+  check(
+    "top rank values are 0 / 1 as expected",
+    t.rows?.find((r) => r.id === adFeatured)?.listings_top_rank === 1 &&
+      t.rows?.find((r) => r.id === adControl)?.listings_top_rank === 0,
+    JSON.stringify(t.rows),
+  );
+
+  // Featured (live) outranks Top: give the control a top boost too, then
+  // re-feature the older ad — featured-first ordering must still win.
+  await svc.rpc("admin_grant_entitlement", {
+    p_user_id: ownerId,
+    p_kind: "top_ad",
+    p_days: 14,
+    p_listing_id: adControl,
+  });
+  await svc.rpc("admin_grant_entitlement", {
+    p_user_id: ownerId,
+    p_kind: "featured_ad",
+    p_days: 30,
+    p_listing_id: adFeatured,
+  });
+  t = await orderIdsFull();
+  check(
+    "featured beats top when both are live",
+    !t.error && t.ids[0] === adFeatured && t.ids[1] === adControl,
+    t.error?.message ?? JSON.stringify(t.ids),
+  );
+
+  // Clear both boosts so §6's expired-feature check keeps its meaning.
+  await svc.from("listings").update({
+    featured_until: new Date(Date.now() - 1000).toISOString(),
+    top_until: null,
+  }).in("id", [adFeatured, adControl]);
+}
 
 // --- 6. Cleanup --------------------------------------------------------------
 try {

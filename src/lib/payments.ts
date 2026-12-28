@@ -17,7 +17,9 @@ export type CheckoutPurpose =
   | "post_fee"
   | "featured_ad"
   | "pro_seller"
-  | "ad_allowance";
+  | "ad_allowance"
+  | "top_ad"
+  | "banner_ad";
 
 export type CheckoutResult =
   | { status: "granted"; reference?: string }
@@ -35,6 +37,12 @@ export async function startCheckout(input: {
   listingId?: string;
   category?: string;
   returnTo?: string;
+  /**
+   * Boost length (0018): 7/14/30 for featured_ad, 30/365 for pro_seller.
+   * Omitted = the standard tier (30-day featured, monthly Pro). The server
+   * re-prices from premium_settings either way — this never sets a price.
+   */
+  days?: number;
 }): Promise<CheckoutResult> {
   const {
     data: { session },

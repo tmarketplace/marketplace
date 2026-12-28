@@ -9,6 +9,7 @@ import {
 } from "@/lib/catalog";
 import { formatPrice } from "@/lib/listings";
 import { stateSearchTerm } from "@/lib/locations";
+import BannerSlot from "@/components/BannerSlot";
 import ListingCard from "@/components/ListingCard";
 import FilterForm, { SORT_OPTIONS } from "@/components/FilterForm";
 
@@ -182,10 +183,10 @@ async function Results({
 }) {
   const { category, q, location, state, city, condition, purpose, sort, min, max, page = 1 } = query;
 
-  // Built twice when needed: the live-boost ordering (0016) only exists
-  // once RUN-THIS-IN-SUPABASE-9.sql has run, so a missing function falls
-  // back to the plain sort instead of failing the page.
-  async function runQuery(tryFeatured: boolean) {
+  // Built up to three times: the live-boost ordering only exists once
+  // RUN-9 (0016, featured) and RUN-11 (0018, top ad) have run — a missing
+  // ranking function drops one level instead of failing the page.
+  async function runQuery(ranks: number) {
     let builder = supabase
       .from("listings")
       .select("*", { count: "exact" })
@@ -214,9 +215,12 @@ async function Results({
     if (sort === "price-asc") builder = builder.order("price", { ascending: true });
     else if (sort === "price-desc") builder = builder.order("price", { ascending: false });
     else {
-      // Default sort: live boosts on top, then newest first.
-      if (tryFeatured) {
+      // Default sort: live boosts on top (Featured > Top Ad), then newest.
+      if (ranks >= 1) {
         builder = builder.order("listings_featured_rank", { ascending: false });
+      }
+      if (ranks >= 2) {
+        builder = builder.order("listings_top_rank", { ascending: false });
       }
       builder = builder.order("created_at", { ascending: false });
     }
@@ -225,9 +229,12 @@ async function Results({
     return builder.range(from, from + PAGE_SIZE - 1);
   }
 
-  let result = await runQuery(true);
+  let result = await runQuery(2);
+  if (result.error && /listings_top_rank/i.test(result.error.message)) {
+    result = await runQuery(1); // 0018 not run yet
+  }
   if (result.error && /listings_featured_rank/i.test(result.error.message)) {
-    result = await runQuery(false); // 0016 not run yet
+    result = await runQuery(0); // 0016 not run yet
   }
   const { data: listings, error, count } = result;
 
@@ -269,6 +276,11 @@ async function Results({
         {total === 1 ? "" : "s"} found
         {shown < total && ` · showing ${shown}`}
       </p>
+
+      {/* Category sponsor banner (0018) — nothing renders when none is live */}
+      <div className="mt-3">
+        <BannerSlot placement="category" category={category ?? null} />
+      </div>
 
       <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {listings?.map((listing) => (

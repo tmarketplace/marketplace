@@ -28,20 +28,25 @@ async function getSeller(id: string): Promise<Seller | null> {
 
 async function getActiveAds(userId: string) {
   // RLS already restricts listings to active rows for the public, so this
-  // never leaks a queued or rejected ad. Live boosts first (0016), with a
-  // fallback to plain newest-first until that migration has run.
-  const run = (tryFeatured: boolean) => {
+  // never leaks a queued or rejected ad. Live boosts first — Featured
+  // above Top Ad above normal (0016 + 0018) — with a fallback when a
+  // migration hasn't run yet.
+  const run = (ranks: number) => {
     let q = supabase
       .from("listings")
       .select("*")
       .eq("user_id", userId)
       .eq("status", "active");
-    if (tryFeatured) q = q.order("listings_featured_rank", { ascending: false });
+    if (ranks >= 1) q = q.order("listings_featured_rank", { ascending: false });
+    if (ranks >= 2) q = q.order("listings_top_rank", { ascending: false });
     return q.order("created_at", { ascending: false });
   };
-  let { data, error } = await run(true);
+  let { data, error } = await run(2);
+  if (error && /listings_top_rank/i.test(error.message)) {
+    ({ data, error } = await run(1)); // 0018 not run yet
+  }
   if (error && /listings_featured_rank/i.test(error.message)) {
-    ({ data, error } = await run(false));
+    ({ data, error } = await run(0)); // 0016 not run yet
   }
   return data ?? [];
 }

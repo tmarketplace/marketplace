@@ -230,6 +230,53 @@ try {
     JSON.stringify(r.json),
   );
 
+  // --- 5b. days passthrough to the 4-arg create_payment_order (0018) --------
+  // Gated on RUN-11: before it, the annual column doesn't exist and the
+  // old 3-arg RPC would reject any call carrying p_days.
+  {
+    const { data: probeRow, error: probeErr } = await svc
+      .from("premium_settings")
+      .select("pro_annual_kobo")
+      .eq("id", 1)
+      .maybeSingle();
+    if (probeErr || !probeRow) {
+      console.log("  SKIP  days passthrough (run RUN-THIS-IN-SUPABASE-11.sql)");
+    } else {
+      const annualPrice = Number(probeRow.pro_annual_kobo ?? 0);
+      r = await post({ purpose: "pro_seller", days: 365 }, token);
+      check(
+        "days=365 reaches the server and prices the annual tier",
+        r.status === 200 &&
+          (r.json?.status === "pending" || r.json?.status === "granted") &&
+          r.json?.amount_kobo === annualPrice &&
+          r.json?.days === 365,
+        JSON.stringify(r.json),
+      );
+      const annRow = (
+        await svc
+          .from("payments")
+          .select("days, amount_kobo")
+          .eq("user_id", buyerId)
+          .eq("purpose", "pro_seller")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      ).data;
+      check(
+        "annual order stored days=365 on the payment row",
+        annRow?.days === 365 && annRow?.amount_kobo === annualPrice,
+        JSON.stringify(annRow),
+      );
+
+      r = await post({ purpose: "pro_seller", days: 90 }, token);
+      check(
+        "days=90 rejected by the server (30/365 only)",
+        r.status === 400 && !!r.json?.error,
+        JSON.stringify(r.json),
+      );
+    }
+  }
+
   // --- 6. Priced order: local /pay chooser by default, Paystack on request --
   const { error: priceErr } = await svc
     .from("premium_settings")

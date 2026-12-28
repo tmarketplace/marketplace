@@ -34,6 +34,9 @@ export default function Header() {
           <Link href="/listings" className={linkCls}>
             Browse
           </Link>
+          <Link href="/pricing" className={linkCls}>
+            Pricing
+          </Link>
           {!loading && user ? (
             <>
               <Link href="/chat" className={`relative ${linkCls}`}>
@@ -92,6 +95,9 @@ export default function Header() {
           <div className="flex flex-col gap-1">
             <Link href="/listings" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
               Browse
+            </Link>
+            <Link href="/pricing" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+              Pricing
             </Link>
             {!loading && user ? (
               <>

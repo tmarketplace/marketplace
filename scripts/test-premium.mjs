@@ -567,19 +567,232 @@ try {
   ).data;
   check("listing no longer featured", unfeatured?.featured_until == null,
     JSON.stringify(unfeatured));
+
+  // --- 17b. Product upgrade (0018): tiers, Top Ad, annual Pro, banner ------
+  // The whole section SKIPs until RUN-THIS-IN-SUPABASE-11.sql has run —
+  // detected through the new price keys on admin_get_premium_settings.
+  // The finally block restores every price it dirties.
+  const upgraded = !!got.data && "featured_7_kobo" in got.data;
+  if (!upgraded) {
+    console.log("  SKIP  0018 product upgrade (run RUN-THIS-IN-SUPABASE-11.sql)");
+  } else {
+    // Set every0018 price to a recognisable value...
+    const setNew = await o.rpc("admin_set_premium_settings", {
+      p_featured_7_kobo: 10000,
+      p_featured_14_kobo: 20000,
+      p_pro_annual_kobo: 150000,
+      p_top_ad_kobo: 30000,
+      p_top_ad_days: 14,
+      p_banner_kobo: 250000,
+    });
+    check("admin_set saves every 0018 price", !setNew.error,
+      setNew.error?.message);
+    const got2 = await o.rpc("admin_get_premium_settings");
+    check(
+      "admin_get round-trips the 0018 price fields",
+      got2.data?.featured_7_kobo === 10000 &&
+        got2.data?.featured_14_kobo === 20000 &&
+        got2.data?.pro_annual_kobo === 150000 &&
+        got2.data?.top_ad_kobo === 30000 &&
+        got2.data?.top_ad_days === 14 &&
+        got2.data?.banner_kobo === 250000,
+      JSON.stringify(got2.data),
+    );
+
+    // Featured tiers: each length at its own price, no-days = 30-day tier.
+    const tier7 = await s.rpc("create_payment_order", {
+      p_purpose: "featured_ad", p_listing_id: ad1.id, p_days: 7,
+    });
+    check(
+      "7-day featured tier priced at featured_7_kobo",
+      tier7.data?.status === "pending" &&
+        tier7.data?.amount_kobo === 10000 &&
+        tier7.data?.days === 7,
+      JSON.stringify(tier7.data ?? tier7.error),
+    );
+    const tier14 = await s.rpc("create_payment_order", {
+      p_purpose: "featured_ad", p_listing_id: ad1.id, p_days: 14,
+    });
+    check(
+      "14-day featured tier priced at featured_14_kobo",
+      tier14.data?.status === "pending" &&
+        tier14.data?.amount_kobo === 20000 &&
+        tier14.data?.days === 14,
+      JSON.stringify(tier14.data ?? tier14.error),
+    );
+    const tier30 = await s.rpc("create_payment_order", {
+      p_purpose: "featured_ad", p_listing_id: ad1.id,
+    });
+    check(
+      "no days = the standard 30-day tier (featured_kobo)",
+      tier30.data?.status === "pending" &&
+        tier30.data?.amount_kobo === 50000 &&
+        tier30.data?.days === 30,
+      JSON.stringify(tier30.data ?? tier30.error),
+    );
+    const tierBad = await s.rpc("create_payment_order", {
+      p_purpose: "featured_ad", p_listing_id: ad1.id, p_days: 10,
+    });
+    check(
+      "odd featured length refused (7/14/30 only)",
+      !!tierBad.error && /7, 14 or 30/.test(tierBad.error.message),
+      tierBad.error?.message ?? "(no error)",
+    );
+
+    // Settling the 7-day tier must grant SEVEN days, not the old 30.
+    const settled7 = await svc.rpc("settle_payment_order", {
+      p_reference: tier7.data?.reference, p_amount_kobo: 10000,
+    });
+    check("7-day tier settles", settled7.data?.status === "success",
+      JSON.stringify(settled7.data ?? settled7.error));
+    const featRow = (
+      await svc.from("listings").select("featured_until").eq("id", ad1.id).maybeSingle()
+    ).data;
+    const feat7Days = featRow?.featured_until
+      ? (new Date(featRow.featured_until) - Date.now()) / 86400000
+      : 0;
+    check("grant used the bought length (~7 days, not 30)",
+      feat7Days > 6 && feat7Days < 8, `days=${feat7Days.toFixed(1)}`);
+
+    // Top Ad: priced from settings, duration from settings, own ad only.
+    const topOrder = await s.rpc("create_payment_order", {
+      p_purpose: "top_ad", p_listing_id: ad1.id,
+    });
+    check(
+      "Top Ad order priced with the settings duration",
+      topOrder.data?.status === "pending" &&
+        topOrder.data?.amount_kobo === 30000 &&
+        topOrder.data?.days === 14,
+      JSON.stringify(topOrder.data ?? topOrder.error),
+    );
+    const topForeign = await s.rpc("create_payment_order", {
+      p_purpose: "top_ad", p_listing_id: adX.id,
+    });
+    check(
+      "cannot Top-Ad someone else's ad",
+      !!topForeign.error && /not yours/i.test(topForeign.error.message),
+      topForeign.error?.message ?? "(no error)",
+    );
+    const topSettled = await svc.rpc("settle_payment_order", {
+      p_reference: topOrder.data?.reference, p_amount_kobo: 30000,
+    });
+    check("Top Ad settles", topSettled.data?.status === "success",
+      JSON.stringify(topSettled.data ?? topSettled.error));
+    const topRow = (
+      await svc.from("listings").select("top_until").eq("id", ad1.id).maybeSingle()
+    ).data;
+    const topDaysLive = topRow?.top_until
+      ? (new Date(topRow.top_until) - Date.now()) / 86400000
+      : 0;
+    check("listing top_until set ~14 days out",
+      topDaysLive > 13 && topDaysLive < 15, `days=${topDaysLive.toFixed(1)}`);
+
+    // Launch-free path: a ₦0 Top Ad grants instantly...
+    await o.rpc("admin_set_premium_settings", { p_top_ad_kobo: 0 });
+    const topFree = await s.rpc("create_payment_order", {
+      p_purpose: "top_ad", p_listing_id: ad1.id,
+    });
+    check("free Top Ad grants instantly",
+      topFree.data?.status === "granted" && topFree.data?.amount_kobo === 0,
+      JSON.stringify(topFree.data ?? topFree.error));
+
+    // ...and the admin can take it away again (days = 0).
+    const topRevoke = await o.rpc("admin_grant_entitlement", {
+      p_user_id: sId, p_kind: "top_ad", p_days: 0, p_listing_id: ad1.id,
+    });
+    check("owner revokes the Top Ad", topRevoke.data?.revoked === true,
+      JSON.stringify(topRevoke.data ?? topRevoke.error));
+    const topCleared = (
+      await svc.from("listings").select("top_until").eq("id", ad1.id).maybeSingle()
+    ).data;
+    check("top_until cleared after revoke", topCleared?.top_until == null,
+      JSON.stringify(topCleared));
+
+    // Annual Pro: its own price, and the grant adds ~365 days on top of
+    // whatever the seller already has (stacking, same as monthly).
+    const annual = await s.rpc("create_payment_order", {
+      p_purpose: "pro_seller", p_days: 365,
+    });
+    check(
+      "annual Pro order priced at pro_annual_kobo",
+      annual.data?.status === "pending" &&
+        annual.data?.amount_kobo === 150000 &&
+        annual.data?.days === 365,
+      JSON.stringify(annual.data ?? annual.error),
+    );
+    const badPlan = await s.rpc("create_payment_order", {
+      p_purpose: "pro_seller", p_days: 90,
+    });
+    check(
+      "odd Pro length refused (30 or 365 only)",
+      !!badPlan.error && /30 days/.test(badPlan.error.message),
+      badPlan.error?.message ?? "(no error)",
+    );
+    const proMax = async () => {
+      const { data } = await svc
+        .from("entitlements")
+        .select("expires_at").eq("user_id", sId).eq("kind", "pro_seller")
+        .order("expires_at", { ascending: false })
+        .limit(1);
+      return data?.[0]?.expires_at ?? null;
+    };
+    const beforeAnnual = await proMax();
+    await svc.rpc("settle_payment_order", {
+      p_reference: annual.data?.reference, p_amount_kobo: 150000,
+    });
+    const afterAnnual = await proMax();
+    const addedDays =
+      beforeAnnual && afterAnnual
+        ? (new Date(afterAnnual) - new Date(beforeAnnual)) / 86400000
+        : 0;
+    check("annual grant adds ~365 days of Pro",
+      addedDays > 364 && addedDays < 366, `added=${addedDays.toFixed(1)}`);
+
+    // Banner: priced, settles as money-in with NO entitlement (the admin
+    // uploads the creative from /admin/banners), and a ₦0 order still
+    // records the request.
+    const banner = await s.rpc("create_payment_order", { p_purpose: "banner_ad" });
+    check("banner order priced from settings",
+      banner.data?.status === "pending" && banner.data?.amount_kobo === 250000,
+      JSON.stringify(banner.data ?? banner.error));
+    const bannerSettled = await svc.rpc("settle_payment_order", {
+      p_reference: banner.data?.reference, p_amount_kobo: 250000,
+    });
+    check("banner settles with no entitlement granted",
+      bannerSettled.data?.status === "success" &&
+        bannerSettled.data?.granted === false,
+      JSON.stringify(bannerSettled.data ?? bannerSettled.error));
+    const bannerEnt = (
+      await s.from("entitlements").select("id").eq("kind", "banner_ad")
+    ).data ?? [];
+    check("no banner entitlement row exists", bannerEnt.length === 0,
+      `saw ${bannerEnt.length}`);
+    await o.rpc("admin_set_premium_settings", { p_banner_kobo: 0 });
+    const bannerFree = await s.rpc("create_payment_order", {
+      p_purpose: "banner_ad",
+    });
+    check("free banner records the request without granting",
+      bannerFree.data?.status === "granted" && bannerFree.data?.granted === false,
+      JSON.stringify(bannerFree.data ?? bannerFree.error));
+  }
 } finally {
   // --- 18. Cleanup: restore every setting we dirtied, remove everything -----
   if (feeCategory) {
     await svc.from("categories").update({ post_fee_kobo: 0 }).eq("name", feeCategory);
   }
   // Put the owner's pricing row back exactly as captured (raised prices,
-  // pack size, bank details) — or the launch-free defaults when we never
-  // managed to stash one, which also clears whatever this run set. Bank
-  // columns only exist after RUN-THIS-IN-SUPABASE-10.sql — probing keeps
-  // this restore from erroring on a pre-0017 database.
+  // pack size, the 0018 tier/Top/annual/banner prices, bank details) — or
+  // the launch-free defaults when we never managed to stash one, which
+  // also clears whatever this run set. Bank columns only exist after
+  // RUN-THIS-IN-SUPABASE-10.sql and the 0018 prices only after RUN-11 —
+  // probing keeps this restore from erroring on an older database.
   const bankCols = !(await svc
     .from("premium_settings")
     .select("bank_name")
+    .limit(1)).error;
+  const newCols = !(await svc
+    .from("premium_settings")
+    .select("featured_7_kobo")
     .limit(1)).error;
   const restore = stashedSettings
     ? {
@@ -596,6 +809,21 @@ try {
       };
   await svc.from("premium_settings").update({
     ...restore,
+    ...(newCols
+      ? stashedSettings
+        ? {
+            featured_7_kobo: stashedSettings.featured_7_kobo,
+            featured_14_kobo: stashedSettings.featured_14_kobo,
+            pro_annual_kobo: stashedSettings.pro_annual_kobo,
+            top_ad_kobo: stashedSettings.top_ad_kobo,
+            top_ad_days: stashedSettings.top_ad_days,
+            banner_kobo: stashedSettings.banner_kobo,
+          }
+        : {
+            featured_7_kobo: 0, featured_14_kobo: 0, pro_annual_kobo: 0,
+            top_ad_kobo: 0, top_ad_days: 30, banner_kobo: 0,
+          }
+      : {}),
     ...(bankCols
       ? stashedSettings
         ? {

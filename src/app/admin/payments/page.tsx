@@ -32,6 +32,13 @@ type Pricing = {
   bank_name?: string | null;
   bank_account_number?: string | null;
   bank_account_name?: string | null;
+  // Present after RUN-THIS-IN-SUPABASE-11.sql (0018); absent before it.
+  featured_7_kobo?: number;
+  featured_14_kobo?: number;
+  pro_annual_kobo?: number;
+  top_ad_kobo?: number;
+  top_ad_days?: number;
+  banner_kobo?: number;
   updated_at?: string;
 };
 
@@ -59,6 +66,8 @@ const PURPOSE_LABEL: Record<string, string> = {
   featured_ad: "Featured ad",
   pro_seller: "Pro seller",
   ad_allowance: "Ad pack",
+  top_ad: "Top Ad boost",
+  banner_ad: "Banner advertising",
 };
 
 const PAY_BADGE: Record<string, string> = {
@@ -78,12 +87,25 @@ export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [userEmails, setUserEmails] = useState<Record<string, string>>({});
 
-  // Pricing form (values kept in ₦ as strings while editing).
-  const [fAllowance, setFAllowance] = useState("0");
-  const [fFeatured, setFFeatured] = useState("0");
-  const [fPro, setFPro] = useState("0");
-  const [fPackSize, setFPackSize] = useState("10");
-  const [fPack, setFPack] = useState("0");
+  // Pricing form (values kept in ₦ as strings while editing). The 0018
+  // fields only take effect once RUN-11 has extended admin_get/admin_set.
+  const [form, setForm] = useState({
+    allowance: "0",
+    featured: "0",
+    featured7: "0",
+    featured14: "0",
+    pro: "0",
+    proAnnual: "0",
+    topKobo: "0",
+    topDays: "30",
+    packSize: "10",
+    pack: "0",
+    banner: "0",
+  });
+  const setField =
+    (key: keyof typeof form) =>
+    (e: React.ChangeEvent<HTMLInputElement>) =>
+      setForm((f) => ({ ...f, [key]: e.target.value }));
 
   // Bank-transfer details (0017) — strings while editing, like pricing.
   const [fBankName, setFBankName] = useState("");
@@ -104,6 +126,29 @@ export default function AdminPaymentsPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // One place that turns an admin_get_premium_settings row into form
+  // state — used by load() and after every save. New (0018) fields fall
+  // back to their defaults on a pre-RUN-11 database.
+  const applyPricing = useCallback((p: Pricing) => {
+    setPricing(p);
+    setForm({
+      allowance: String(p.free_allowance),
+      featured: String(p.featured_kobo / 100),
+      featured7: String((p.featured_7_kobo ?? 0) / 100),
+      featured14: String((p.featured_14_kobo ?? 0) / 100),
+      pro: String(p.pro_kobo / 100),
+      proAnnual: String((p.pro_annual_kobo ?? 0) / 100),
+      topKobo: String((p.top_ad_kobo ?? 0) / 100),
+      topDays: String(p.top_ad_days ?? 30),
+      packSize: String(p.pack_size),
+      pack: String(p.pack_kobo / 100),
+      banner: String((p.banner_kobo ?? 0) / 100),
+    });
+    setFBankName(p.bank_name ?? "");
+    setFBankNumber(p.bank_account_number ?? "");
+    setFBankHolder(p.bank_account_name ?? "");
+  }, []);
+
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("admin_get_premium_settings");
     if (isMissingFn(error)) {
@@ -115,17 +160,7 @@ export default function AdminPaymentsPage() {
       return;
     }
     const p = data as Pricing | null;
-    if (p) {
-      setPricing(p);
-      setFAllowance(String(p.free_allowance));
-      setFFeatured(String(p.featured_kobo / 100));
-      setFPro(String(p.pro_kobo / 100));
-      setFPackSize(String(p.pack_size));
-      setFPack(String(p.pack_kobo / 100));
-      setFBankName(p.bank_name ?? "");
-      setFBankNumber(p.bank_account_number ?? "");
-      setFBankHolder(p.bank_account_name ?? "");
-    }
+    if (p) applyPricing(p);
 
     const { data: rows } = await supabase
       .from("payments")
@@ -149,7 +184,7 @@ export default function AdminPaymentsPage() {
       }
       setUserEmails(map);
     }
-  }, [me]);
+  }, [me, applyPricing]);
 
   useEffect(() => {
     (async () => {
@@ -161,11 +196,23 @@ export default function AdminPaymentsPage() {
     setBusy(true);
     setNotice(null);
     const { data, error } = await supabase.rpc("admin_set_premium_settings", {
-      p_free_allowance: Math.max(0, parseInt(fAllowance, 10) || 0),
-      p_featured_kobo: nairaToKobo(fFeatured),
-      p_pro_kobo: nairaToKobo(fPro),
-      p_pack_size: Math.max(1, parseInt(fPackSize, 10) || 1),
-      p_pack_kobo: nairaToKobo(fPack),
+      p_free_allowance: Math.max(0, parseInt(form.allowance, 10) || 0),
+      p_featured_kobo: nairaToKobo(form.featured),
+      p_pro_kobo: nairaToKobo(form.pro),
+      p_pack_size: Math.max(1, parseInt(form.packSize, 10) || 1),
+      p_pack_kobo: nairaToKobo(form.pack),
+      // 0018 fields — only sent once RUN-11 has added them, so a
+      // pre-0018 database keeps saving the original five settings.
+      ...(pricingReady
+        ? {
+            p_featured_7_kobo: nairaToKobo(form.featured7),
+            p_featured_14_kobo: nairaToKobo(form.featured14),
+            p_pro_annual_kobo: nairaToKobo(form.proAnnual),
+            p_top_ad_kobo: nairaToKobo(form.topKobo),
+            p_top_ad_days: Math.max(1, parseInt(form.topDays, 10) || 30),
+            p_banner_kobo: nairaToKobo(form.banner),
+          }
+        : {}),
     });
     setBusy(false);
     if (error) {
@@ -173,16 +220,15 @@ export default function AdminPaymentsPage() {
       return;
     }
     const p = data as Pricing | null;
-    if (p) {
-      setPricing(p);
-      setFFeatured(String(p.featured_kobo / 100));
-      setFPro(String(p.pro_kobo / 100));
-      setFPack(String(p.pack_kobo / 100));
-    }
+    if (p) applyPricing(p);
     setNotice(
       "Pricing saved. New prices apply to the next order — already-granted entitlements are untouched.",
     );
   }
+
+  // True once RUN-THIS-IN-SUPABASE-11.sql (0018) has added the tier,
+  // Top Ad, annual and banner fields to admin_get_premium_settings.
+  const pricingReady = pricing != null && "featured_7_kobo" in pricing;
 
   // True once RUN-THIS-IN-SUPABASE-10.sql (0017) has added the bank
   // columns to admin_get_premium_settings.
@@ -255,8 +301,13 @@ export default function AdminPaymentsPage() {
       setNotice("Search for a user and pick one first.");
       return;
     }
-    if (gKind === "featured_ad" && !UUID_RE.test(gListingId.trim())) {
-      setNotice("Featured ads need the ad's UUID (from its /listings/… URL).");
+    if (
+      (gKind === "featured_ad" || gKind === "top_ad") &&
+      !UUID_RE.test(gListingId.trim())
+    ) {
+      setNotice(
+        "Featured and Top boosts need the ad's UUID (from its /listings/… URL).",
+      );
       return;
     }
     setBusy(true);
@@ -267,7 +318,9 @@ export default function AdminPaymentsPage() {
       p_days: Math.max(0, parseInt(gDays, 10) || 0),
       p_quantity: Math.max(1, parseInt(gQuantity, 10) || 1),
       p_listing_id:
-        gKind === "featured_ad" ? gListingId.trim() : null,
+        gKind === "featured_ad" || gKind === "top_ad"
+          ? gListingId.trim()
+          : null,
     });
     setBusy(false);
     if (error) {
@@ -277,7 +330,7 @@ export default function AdminPaymentsPage() {
     const res = data as { revoked?: boolean } | null;
     setNotice(
       res?.revoked
-        ? "Feature removed from the ad."
+        ? "Boost removed from the ad."
         : `Granted: ${PURPOSE_LABEL[gKind] ?? gKind} for ${
             gResults.find((u) => u.id === gUserId)?.email ?? "the user"
           }.`,
@@ -307,9 +360,10 @@ export default function AdminPaymentsPage() {
 
       {!setup && (
         <p className="text-sm text-zinc-500">
-          Launch state: every price is ₦0, so orders grant instantly without
-          Paystack. Once you raise a price, buyers can pay it by bank transfer
-          (enter your account below) or by card when the Paystack key exists.
+          Prices are live: a ₦0 order grants instantly without Paystack. Above
+          ₦0, buyers pay by bank transfer (enter your account below) or by card
+          when the Paystack key exists. The public /pricing page shows these
+          same prices to everyone.
         </p>
       )}
 
@@ -325,35 +379,90 @@ export default function AdminPaymentsPage() {
               <input
                 className={inputCls}
                 inputMode="numeric"
-                value={fAllowance}
-                onChange={(e) => setFAllowance(e.target.value)}
+                value={form.allowance}
+                onChange={setField("allowance")}
               />
             </label>
+            {pricingReady && (
+              <label className={labelCls}>
+                Featured ad (₦ / 7 days)
+                <input
+                  className={inputCls}
+                  inputMode="decimal"
+                  value={form.featured7}
+                  onChange={setField("featured7")}
+                />
+              </label>
+            )}
+            {pricingReady && (
+              <label className={labelCls}>
+                Featured ad (₦ / 14 days)
+                <input
+                  className={inputCls}
+                  inputMode="decimal"
+                  value={form.featured14}
+                  onChange={setField("featured14")}
+                />
+              </label>
+            )}
             <label className={labelCls}>
               Featured ad (₦ / 30 days)
               <input
                 className={inputCls}
                 inputMode="decimal"
-                value={fFeatured}
-                onChange={(e) => setFFeatured(e.target.value)}
+                value={form.featured}
+                onChange={setField("featured")}
               />
             </label>
+            {pricingReady && (
+              <label className={labelCls}>
+                Top Ad (₦)
+                <input
+                  className={inputCls}
+                  inputMode="decimal"
+                  value={form.topKobo}
+                  onChange={setField("topKobo")}
+                />
+              </label>
+            )}
+            {pricingReady && (
+              <label className={labelCls}>
+                Top Ad — days
+                <input
+                  className={inputCls}
+                  inputMode="numeric"
+                  value={form.topDays}
+                  onChange={setField("topDays")}
+                />
+              </label>
+            )}
             <label className={labelCls}>
               Pro seller (₦ / 30 days)
               <input
                 className={inputCls}
                 inputMode="decimal"
-                value={fPro}
-                onChange={(e) => setFPro(e.target.value)}
+                value={form.pro}
+                onChange={setField("pro")}
               />
             </label>
+            {pricingReady && (
+              <label className={labelCls}>
+                Pro seller (₦ / 365 days)
+                <input
+                  className={inputCls}
+                  inputMode="decimal"
+                  value={form.proAnnual}
+                  onChange={setField("proAnnual")}
+                />
+              </label>
+            )}
             <label className={labelCls}>
               Post pack — ads
               <input
                 className={inputCls}
                 inputMode="numeric"
-                value={fPackSize}
-                onChange={(e) => setFPackSize(e.target.value)}
+                value={form.packSize}
+                onChange={setField("packSize")}
               />
             </label>
             <label className={labelCls}>
@@ -361,10 +470,21 @@ export default function AdminPaymentsPage() {
               <input
                 className={inputCls}
                 inputMode="decimal"
-                value={fPack}
-                onChange={(e) => setFPack(e.target.value)}
+                value={form.pack}
+                onChange={setField("pack")}
               />
             </label>
+            {pricingReady && (
+              <label className={labelCls}>
+                Banner (₦ / campaign)
+                <input
+                  className={inputCls}
+                  inputMode="decimal"
+                  value={form.banner}
+                  onChange={setField("banner")}
+                />
+              </label>
+            )}
           </div>
           <div className="mt-3 flex items-center gap-3">
             <GhostButton busy={busy} onClick={() => void savePricing()}>
@@ -594,7 +714,8 @@ export default function AdminPaymentsPage() {
           </h2>
           <p className="mt-1 text-[11px] text-zinc-500">
             Writes the same entitlement a successful payment would — audit-logged
-            under your account. Featured ad with days = 0 removes the feature.
+            under your account. Featured ad or Top Ad with days = 0 removes the
+            boost from the ad.
           </p>
           <div className="mt-3 flex gap-2">
             <input
@@ -643,6 +764,7 @@ export default function AdminPaymentsPage() {
               >
                 <option value="pro_seller">Pro seller badge</option>
                 <option value="featured_ad">Featured ad</option>
+                <option value="top_ad">Top Ad boost</option>
                 <option value="ad_allowance">Ad-allowance pack</option>
               </select>
             </label>
@@ -659,10 +781,10 @@ export default function AdminPaymentsPage() {
                 }
               />
             </label>
-            {gKind === "featured_ad" && (
+            {(gKind === "featured_ad" || gKind === "top_ad") && (
               <label className={`${labelCls} col-span-2 md:col-span-4`}>
                 Ad UUID (from the ad&apos;s /listings/… URL — days = 0 removes
-                the feature)
+                the boost)
                 <input
                   className={inputCls}
                   placeholder="00000000-0000-0000-0000-000000000000"

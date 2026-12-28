@@ -21,6 +21,9 @@ export default async function Footer() {
             <Link href="/listings" className="hover:text-emerald-700">
               Browse ads
             </Link>
+            <Link href="/pricing" className="hover:text-emerald-700">
+              Pricing
+            </Link>
             <Link href="/post" className="hover:text-emerald-700">
               Post an Ad
             </Link>
