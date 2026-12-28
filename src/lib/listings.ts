@@ -16,6 +16,9 @@ export type Listing = {
   created_at: string;
   featured_until?: string | null;
   top_until?: string | null;
+  /** 0021 — absent until RUN-14 has run ("not tracked yet"). */
+  views_count?: number | null;
+  clicks_count?: number | null;
 };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

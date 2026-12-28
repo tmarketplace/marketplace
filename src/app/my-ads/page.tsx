@@ -488,6 +488,15 @@ export default function MyAdsPage() {
                       {listing.location ? ` · ${listing.location}` : ""} ·{" "}
                       {timeAgo(listing.created_at)}
                     </p>
+                    {/* 0021 — hidden until RUN-14 adds the columns */}
+                    {(listing.views_count ?? null) !== null && (
+                      <p className="mt-0.5 text-[11px] text-zinc-400">
+                        {listing.views_count ?? 0} view
+                        {(listing.views_count ?? 0) === 1 ? "" : "s"} ·{" "}
+                        {listing.clicks_count ?? 0} click
+                        {(listing.clicks_count ?? 0) === 1 ? "" : "s"}
+                      </p>
+                    )}
                   </div>
                 </div>
 

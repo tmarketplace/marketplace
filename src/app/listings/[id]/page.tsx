@@ -9,6 +9,7 @@ import ReportButton from "@/components/ReportButton";
 import ImageGallery from "@/components/ImageGallery";
 import FeatureButton from "@/components/FeatureButton";
 import PaymentReturn from "@/components/PaymentReturn";
+import ViewTracker from "@/components/ViewTracker";
 
 async function getListing(id: string) {
   // No status filter here: RLS decides who may see what (the public only
@@ -135,6 +136,8 @@ async function ListingContent({
   return (
     <>
       <PaymentReturn message="✅ Payment received — your ad is now featured." />
+      {/* 0021 — one view beacon per visit (never the owner's own) */}
+      <ViewTracker listingId={listing.id} ownerId={listing.user_id} />
       {listing.status !== "active" && (
         <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           {listing.status === "pending" &&

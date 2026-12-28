@@ -170,6 +170,31 @@ credits reset **20–21 Jan** → run the gate again (cheap) → one
 `--prod`; or Tony adds credits/upgrade earlier → promote
 immediately, gate is green now.
 
+**28 Dec — SELLER AD STATS (free draft; RUN-14 PENDING):** while
+waiting for the promote, Tony picked "views + clicks" as the next
+feature. `0021_ad_stats.sql` adds `listings.views_count` +
+`listings.clicks_count` plus `bump_listing_stat()` — an atomic,
+SECURITY DEFINER increment granted to the service role only (the
+anon key cannot inflate counters; only `active` ads count, matching
+the 0007 visibility policy — a removed/pending ad has no stranger
+traffic anyway). Counting runs through **POST /api/track**: a view
+beacon when a listing page mounts (`ViewTracker` — the owner's own
+visits never count, the session resolves first so the owner check
+can happen) and a click when "Chat with seller" is pressed
+(`keepalive` so it survives the navigation). The route validates
+uuid + kind, drops crawlers via a bot-UA regex (googlebot, curl,
+headless Chrome, uptime pings, raw HTTP clients — in-app browsers
+like WhatsApp deliberately pass, they're real readers) and bumps
+with the service role; every failure path is a quiet `{ ok: false }`
+so the beacon never surfaces an error. My ads shows **"N views · M
+clicks"** per ad — the line hides itself until RUN-14 has run
+(missing columns = "not tracked yet"). Gate: tsc 0, build green,
+eslint 9, new `test-stats` **5/5** with the 0021 DB checks SKIPped
+(anon denied, atomicity, removed-ad no-op, kind/uuid no-ops) →
+**13/13** after RUN-14; suite **359** now → **367** after. Draft
+(same URL): **https://tonlists-4fix--tonlists.netlify.app**
+Remaining: RUN-14 → Tony reviews → ONE `--prod` on 20 Jan.
+
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
   `RUN-THIS-IN-SUPABASE-7.sql`, run twice — idempotent): `cities` table

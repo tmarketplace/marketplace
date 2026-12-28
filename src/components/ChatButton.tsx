@@ -57,6 +57,15 @@ export default function ChatButton({
     setBusy(true);
     setError(null);
 
+    // Count the contact attempt for the seller's stats (0021) —
+    // best effort, keepalive so it survives the router.push below.
+    fetch("/api/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: listing.id, kind: "click" }),
+      keepalive: true,
+    }).catch(() => {});
+
     try {
       // Reuse an existing thread for this listing+buyer, or create one
       const { data: existing, error: findError } = await supabase
