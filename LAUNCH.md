@@ -36,16 +36,13 @@
 > `#reviews` on the profile + member tenure, "📋 Post an ad like this →"
 > (`/post?category=` prefill), and the owner-only "Mark unavailable"
 > toggle on the ad page (reuses the sold state — every filter/banner
-> already understands it). **RUN-21 + RUN-22 are delivered and waiting
-> for Tony to run** — everything degrades gracefully until then (site
-> fully works; spec fields and the phone simply don't exist yet) and
-> the new `scripts/test-attributes.mjs` (27 checks) SKIPs until both
-> have run. Gate for both waves: tsc 0 · build green · eslint 8
-> baseline · smoke 200s (market line, views, breadcrumb, price-guide
-> bar confirmed; Show contact + Specifications correctly absent
-> pre-RUN). Remaining: Tony runs RUN-21 + RUN-22 → test-attributes
-> 27/27 → Wave 3 polish → final review → ONE `--prod` on 20 Jan.
-> Suite fresh **446/446 across 19 files** (RUN-19 + RUN-20 RAN 29 Dec).
+> already understands it). **RUN-21 + RUN-22 RAN 29 Dec** ("Success.
+> No rows returned" both) → `test-attributes` **27/27 first-run** —
+> suite **473/473 across 20 files**. Gate for both waves: tsc 0 ·
+> build green · eslint 8 baseline · smoke 200s (market line, views,
+> breadcrumb, price-guide bar confirmed, again after the RUNs).
+> Remaining: Wave 3 polish → final review → ONE `--prod` on 20 Jan.
+> Suite fresh **473/473** (RUN-19 + RUN-20 RAN 29 Dec).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
