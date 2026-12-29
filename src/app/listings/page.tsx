@@ -8,6 +8,7 @@ import {
   type CatalogCategory,
 } from "@/lib/catalog";
 import { formatPrice } from "@/lib/listings";
+import { attachSellers } from "@/lib/sellers";
 import { stateSearchTerm } from "@/lib/locations";
 import BannerSlot from "@/components/BannerSlot";
 import ListingCard from "@/components/ListingCard";
@@ -353,6 +354,10 @@ async function Results({
   const total = count ?? 0;
   const shown = listings?.length ?? 0;
   const hasMore = page * PAGE_SIZE < total;
+
+  // Jiji-style card trust line (✓ Verified · tenure) — one profiles
+  // lookup for the whole page of cards (src/lib/sellers.ts).
+  await attachSellers(listings ?? []);
 
   if (total === 0) {
     return (

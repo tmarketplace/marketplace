@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { timeAgo, type Listing } from "@/lib/listings";
+import { attachSellers } from "@/lib/sellers";
 import ListingCard from "@/components/ListingCard";
 
 type FollowedSeller = {
@@ -66,7 +67,7 @@ export default function FollowingPage() {
           ...p,
           followed_at: followedAt.get(p.id),
         }));
-        adRows = (lts ?? []) as Listing[];
+        adRows = await attachSellers((lts ?? []) as Listing[]);
       }
       if (cancelled) return;
       setSellers(sellerRows);

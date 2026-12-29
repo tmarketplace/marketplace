@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { timeAgo } from "@/lib/listings";
+import { attachSellers } from "@/lib/sellers";
 import ListingCard from "@/components/ListingCard";
 import GoProButton from "@/components/GoProButton";
 import PaymentReturn from "@/components/PaymentReturn";
@@ -62,7 +63,8 @@ async function getActiveAds(userId: string) {
   if (error && /listings_featured_rank/i.test(error.message)) {
     ({ data, error } = await run(0)); // 0016 not run yet
   }
-  return data ?? [];
+  // Card trust line — see src/lib/sellers.ts.
+  return await attachSellers(data ?? []);
 }
 
 export async function generateMetadata(

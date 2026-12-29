@@ -22,6 +22,15 @@ export type Listing = {
   /** 0021 — absent until RUN-14 has run ("not tracked yet"). */
   views_count?: number | null;
   clicks_count?: number | null;
+  /**
+   * Card feeds attach this (src/lib/sellers.ts) for the Jiji-style
+   * trust line — "✓ Verified · 5 yrs on Tonlists". Absent = hidden.
+   */
+  seller?: {
+    full_name?: string | null;
+    verified?: boolean | null;
+    created_at?: string | null;
+  } | null;
 };
 
 /** The three conditions sellers pick (0026) — post form, filters, badges. */
@@ -176,4 +185,25 @@ export function timeAgo(iso: string): string {
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
   return new Date(iso).toLocaleDateString("en-GB");
+}
+
+/**
+ * Card trust line (Jiji's "5+ years on Jiji"): full years on the
+ * platform, or the join month for accounts under a year old — every
+ * Tonlists account is new at launch, so the month form is the common
+ * one. Null when there's no date to judge by.
+ */
+export function memberTenure(createdAt?: string | null): string | null {
+  if (!createdAt) return null;
+  const t = new Date(createdAt).getTime();
+  if (Number.isNaN(t)) return null;
+  const years = (Date.now() - t) / (365.25 * 86400000);
+  if (years >= 1) {
+    const n = Math.floor(years);
+    return `${n} yr${n > 1 ? "s" : ""} on Tonlists`;
+  }
+  return `Joined ${new Date(t).toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+  })}`;
 }

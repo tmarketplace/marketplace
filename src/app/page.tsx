@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { loadPublicCatalog } from "@/lib/catalog";
 import { stateFromLocation } from "@/lib/locations";
+import { attachSellers } from "@/lib/sellers";
 import BannerSlot from "@/components/BannerSlot";
 import ListingCard from "@/components/ListingCard";
 
@@ -46,6 +47,9 @@ async function LatestAds() {
   if (error && /listings_featured_rank/i.test(error.message)) {
     ({ data: listings, error } = await fetchLatest(0)); // 0016 not run yet
   }
+
+  // Card trust line (✓ Verified · tenure) — see src/lib/sellers.ts.
+  await attachSellers(listings ?? []);
 
   if (!listings || listings.length === 0) {
     return (

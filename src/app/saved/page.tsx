@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import type { Listing } from "@/lib/listings";
+import { attachSellers } from "@/lib/sellers";
 import ListingCard from "@/components/ListingCard";
 
 type SavedRow = {
@@ -42,7 +43,13 @@ export default function SavedPage() {
         .eq("user_id", user.id)
         .order("created_at", { ascending: false });
       if (cancelled) return;
-      setRows((data as unknown as SavedRow[]) ?? []);
+      const raw = (data as unknown as SavedRow[]) ?? [];
+      // Card trust line (✓ Verified · tenure) — one lookup for every
+      // saved ad; see src/lib/sellers.ts.
+      await attachSellers(
+        raw.flatMap((r) => (r.listings ? [r.listings] : [])),
+      );
+      setRows(raw);
       setFetching(false);
     })();
     return () => {

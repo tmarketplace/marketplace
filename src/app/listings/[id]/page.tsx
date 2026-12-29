@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
-import { conditionLabel, formatPrice, isFeatured, listingImages, normalizeCondition, priceLabel, propertySpecs, timeAgo } from "@/lib/listings";
+import { conditionLabel, formatPrice, isFeatured, isTop, listingImages, normalizeCondition, priceLabel, propertySpecs, timeAgo } from "@/lib/listings";
+import { attachSellers } from "@/lib/sellers";
 import ChatButton from "@/components/ChatButton";
 import ReportButton from "@/components/ReportButton";
 import ImageGallery from "@/components/ImageGallery";
@@ -38,7 +39,8 @@ async function getSimilar(listing: { id: string; category: string }) {
     .order("listings_featured_rank", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(4);
-  return data ?? [];
+  // Card trust line — see src/lib/sellers.ts.
+  return await attachSellers(data ?? []);
 }
 
 export async function generateMetadata(
@@ -139,6 +141,7 @@ async function ListingContent({
 
   const images = listingImages(listing);
   const featured = isFeatured(listing);
+  const top = isTop(listing);
   const isSwap = listing.deal_type === "swap";
   // Legacy pre-RUN-19 rows still say "new"/"used" — normalize once so the
   // badge colour and JSON-LD itemCondition agree with the relabel RUN-19 does.
@@ -202,6 +205,29 @@ async function ListingContent({
         </div>
       )}
 
+      {/* Jiji-style breadcrumb: Home › Category › title */}
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-4 flex items-center gap-1.5 overflow-hidden text-xs text-zinc-500"
+      >
+        <Link href="/" className="shrink-0 font-medium hover:text-emerald-700">
+          Home
+        </Link>
+        <span aria-hidden className="text-zinc-300">
+          ›
+        </span>
+        <Link
+          href={`/listings?category=${encodeURIComponent(listing.category)}`}
+          className="shrink-0 font-medium hover:text-emerald-700"
+        >
+          {listing.category}
+        </Link>
+        <span aria-hidden className="text-zinc-300">
+          ›
+        </span>
+        <span className="truncate text-zinc-700">{listing.title}</span>
+      </nav>
+
       <div className="grid gap-8 md:grid-cols-2">
         <ImageGallery images={images} alt={listing.title} />
 
@@ -210,9 +236,16 @@ async function ListingContent({
             <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               {listing.category}
             </span>
+            {/* Boost badges, restyled (Wave 1): Featured = gold/diamond,
+                Top = distinct black — matching the cards. */}
             {featured && (
-              <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-                ⭐ Featured
+              <span className="inline-block rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-950 ring-1 ring-amber-600/40">
+                ◆ Featured
+              </span>
+            )}
+            {top && (
+              <span className="inline-block rounded-full bg-zinc-900 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white ring-1 ring-zinc-600/50">
+                ▲ Top
               </span>
             )}
             {conditionBadge && (
@@ -271,6 +304,18 @@ async function ListingContent({
             )}
             {listing.location && <span aria-hidden>·</span>}
             <span>Listed {timeAgo(listing.created_at)}</span>
+            {/* Public view count (Wave 1) — views_count is a plain
+                listings column, readable by everyone since 0021. */}
+            {typeof listing.views_count === "number" &&
+              listing.views_count > 0 && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    {listing.views_count} view
+                    {listing.views_count === 1 ? "" : "s"}
+                  </span>
+                </>
+              )}
           </p>
 
           {/* Seller card → the full profile page (avatar, name, member since, active ads) */}

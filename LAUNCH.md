@@ -7,14 +7,29 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-> **Latest (29 Dec): everything built + migrated + tested — waiting
-> on Tony's final draft review.** The Yaba batch (swap deals · 3-way
-> condition · offer bar · swipe gallery · WebP), both review rounds
-> (landmark prompts removed, area-aware search, Lagos cities 14 → 37,
-> feature-duration dropdown + banner copy) and **RUN-19 + RUN-20 both
-> RAN** → full suite fresh **446/446 across 19 files**. Remaining:
-> Tony reviews the draft → ONE `--prod` on 20 Jan (or sooner if
-> credits appear).
+> **Latest (29 Dec): BEAT JIJI plan approved and WAVE 1 shipped to the
+> draft.** Tony approved a 3-wave Jiji-parity push (all before the 20
+> Jan promote, riding the same single `--prod`) plus four decisions:
+> optional seller phone, public view counts, restyle the two existing
+> boost tiers (no new VIP tier), full specs/attribute system per
+> category. **Wave 1 (deploy `6b33f52b`, on
+> https://tonlists-4fix--tonlists.netlify.app):** cards lost the
+> floating condition badge (condition/For Rent now sits beside the
+> location on the meta line), got a 2-line description snippet, the
+> Jiji-style trust line (`✓ Verified · Joined Dec 2026` / `N yrs on
+> Tonlists` — new `attachSellers()` helper in `src/lib/sellers.ts`,
+> wired into all 6 card feeds since `listings.user_id` has no FK to
+> `profiles`), restyled boost badges (Featured = gold ◆ gradient, Top =
+> distinct black ▲ — cards + detail, and the detail page gained the Top
+> badge it was missing), a `Home › Category › title` breadcrumb, and a
+> public **N views** count on ad pages (plain `listings.views_count`,
+> no SQL needed). Gate: tsc 0 · build green · eslint 8 baseline; smoke
+> 200s everywhere, trust lines/breadcrumb/views confirmed. **No RUN
+> needed for Wave 1.** Remaining: Wave 2 (market price range, specs
+> system → RUN-22, Show contact → RUN-21 phone, seller block, Post Ad
+> Like This, Mark unavailable) → Wave 3 polish → Tony's final review →
+> ONE `--prod` on 20 Jan. Suite fresh **446/446 across 19 files**
+> (RUN-19 + RUN-20 RAN 29 Dec).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
