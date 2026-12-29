@@ -608,7 +608,9 @@ function EditAdContent() {
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-10">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Edit your ad</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Edit your ad
+        </h1>
         <Link
           href={`/listings/${listingId}`}
           className="text-sm font-medium text-emerald-700 hover:underline"
@@ -1003,14 +1005,11 @@ function EditAdContent() {
           <button
             type="submit"
             disabled={busy}
-            className="rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="btn btn-primary disabled:opacity-60"
           >
             {busy ? "Saving…" : "Save changes"}
           </button>
-          <Link
-            href="/my-ads"
-            className="rounded-full border border-zinc-300 px-5 py-3 text-sm font-semibold text-zinc-700 hover:border-zinc-500"
-          >
+          <Link href="/my-ads" className="btn btn-ghost">
             Cancel
           </Link>
         </div>

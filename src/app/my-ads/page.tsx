@@ -542,7 +542,7 @@ export default function MyAdsPage() {
           window, and when it stops running. Hidden until there's
           something to show. */}
       {(myBanners.length > 0 || bannerPays.length > 0) && (
-        <section className="mt-10">
+        <section className="mt-8">
           <h2 className="text-lg font-bold tracking-tight">
             Your banner ads
           </h2>

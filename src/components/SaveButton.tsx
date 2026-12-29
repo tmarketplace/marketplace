@@ -56,14 +56,13 @@ export default function SaveButton({ listingId }: { listingId: string }) {
     setBusy(false);
   }
 
-  const base =
-    "flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition";
+  const base = "btn w-full";
 
   if (loading) {
     return (
       <div
         aria-hidden
-        className="h-10 w-full animate-pulse rounded-xl bg-zinc-200"
+        className="h-9 w-full animate-pulse rounded-full bg-zinc-200"
       />
     );
   }

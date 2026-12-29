@@ -523,7 +523,7 @@ async function ListingContent({
       />
 
       <div className="mt-8 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-bold">Description</h2>
+        <h2 className="text-lg font-bold tracking-tight">Description</h2>
         <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
           {listing.description || "No description provided."}
         </p>
@@ -541,7 +541,7 @@ async function ListingContent({
       <section className="mt-8" aria-label="Similar ads">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {similar.length > 0 && (
-            <h2 className="text-lg font-bold">Similar ads</h2>
+            <h2 className="text-lg font-bold tracking-tight">Similar ads</h2>
           )}
           <Link
             href={`/post?category=${encodeURIComponent(listing.category)}`}

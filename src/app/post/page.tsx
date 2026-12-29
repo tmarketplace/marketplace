@@ -1073,7 +1073,7 @@ export default function PostPage() {
             {step === 0 && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h2 className="text-lg font-bold">Item details</h2>
+                  <h2 className="text-lg font-bold tracking-tight">Item details</h2>
                   <p className="mt-0.5 text-sm text-zinc-500">
                     What are you selling? Clear titles and honest descriptions
                     sell faster.
@@ -1364,7 +1364,7 @@ export default function PostPage() {
             {step === 1 && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h2 className="text-lg font-bold">Add photos</h2>
+                  <h2 className="text-lg font-bold tracking-tight">Add photos</h2>
                   <p className="mt-0.5 text-sm text-zinc-500">
                     Upload at least {MIN_PHOTOS} photos, up to {MAX_PHOTOS}.
                     The first photo is your cover image.
@@ -1428,7 +1428,7 @@ export default function PostPage() {
             {step === 2 && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h2 className="text-lg font-bold">Where is it?</h2>
+                  <h2 className="text-lg font-bold tracking-tight">Where is it?</h2>
                   <p className="mt-0.5 text-sm text-zinc-500">
                     Buyers search by state and city, so pick the closest match.
                   </p>
@@ -1527,7 +1527,7 @@ export default function PostPage() {
             {step === 3 && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h2 className="text-lg font-bold">Review &amp; publish</h2>
+                  <h2 className="text-lg font-bold tracking-tight">Review &amp; publish</h2>
                   <p className="mt-0.5 text-sm text-zinc-500">
                     Check everything looks right. You can edit any section
                     before publishing.

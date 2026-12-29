@@ -215,7 +215,7 @@ async function SellerContent({
 
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-xl font-semibold text-zinc-900">
+            <span className="truncate text-2xl font-bold tracking-tight text-zinc-900">
               {sellerName}
             </span>
             {seller.verified && (
@@ -273,17 +273,14 @@ async function SellerContent({
         <div className="flex flex-col gap-2 sm:items-end">
           <FollowButton sellerId={id} />
           <GoProButton sellerId={id} />
-          <Link
-            href="/post"
-            className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
-          >
+          <Link href="/post" className="btn btn-primary">
             Post your own ad
           </Link>
         </div>
       </header>
 
       <section className="mt-8" aria-label={`${sellerName}'s active ads`}>
-        <h1 className="text-lg font-semibold text-zinc-900">
+        <h1 className="text-xl font-bold tracking-tight text-zinc-900">
           Active ads from {sellerName}
         </h1>
 
@@ -311,7 +308,7 @@ async function SellerContent({
           one (ReviewForm checks, RLS enforces). The `id` is the
           landing spot for the ad page's "N reviews →" link (Wave 2). */}
       <section id="reviews" className="mt-8 scroll-mt-24" aria-label="Reviews">
-        <h2 className="text-lg font-semibold text-zinc-900">
+        <h2 className="text-lg font-bold tracking-tight text-zinc-900">
           Reviews
           {hasRating && (
             <span className="ml-2 text-sm font-normal text-zinc-500">

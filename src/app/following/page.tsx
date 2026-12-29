@@ -81,7 +81,7 @@ export default function FollowingPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <h1 className="text-2xl font-extrabold tracking-tight">
+      <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
         Sellers you follow
       </h1>
       <p className="mt-1 text-sm text-zinc-600">
@@ -89,7 +89,7 @@ export default function FollowingPage() {
       </p>
 
       {loading && (
-        <div className="mt-6 flex flex-col gap-3">
+        <div className="mt-8 flex flex-col gap-3">
           {Array.from({ length: 2 }).map((_, i) => (
             <div
               key={i}
@@ -114,7 +114,7 @@ export default function FollowingPage() {
       )}
 
       {!loading && sellers.length > 0 && (
-        <section className="mt-6" aria-label="Followed sellers">
+        <section className="mt-8" aria-label="Followed sellers">
           <ul className="flex flex-col gap-3">
             {sellers.map((s) => {
               const name = s.full_name?.trim() || "Tonlists member";
@@ -160,7 +160,7 @@ export default function FollowingPage() {
 
       {!loading && ads.length > 0 && (
         <section className="mt-8" aria-label="Latest ads from followed sellers">
-          <h2 className="text-lg font-semibold text-zinc-900">
+          <h2 className="text-lg font-bold tracking-tight text-zinc-900">
             Latest from them
           </h2>
           <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">

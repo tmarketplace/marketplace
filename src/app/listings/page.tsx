@@ -398,7 +398,7 @@ async function Results({
       </div>
 
       {(page > 1 || hasMore) && (
-        <div className="mt-8 flex items-center justify-center gap-3">
+        <div className="mt-6 flex items-center justify-center gap-3">
           {page > 1 && (
             <Link
               href={buildHref({ ...query, page: page - 1 })}

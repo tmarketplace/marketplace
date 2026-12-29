@@ -53,7 +53,7 @@ function Section({
 }) {
   return (
     <section id={id}>
-      <h2 className="text-xl font-bold text-zinc-900">{title}</h2>
+      <h2 className="text-xl font-bold tracking-tight text-zinc-900">{title}</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-500">{intro}</p>
       <div className="mt-5">{children}</div>
     </section>

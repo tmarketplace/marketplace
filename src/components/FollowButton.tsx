@@ -72,8 +72,6 @@ export default function FollowButton({ sellerId }: { sellerId: string }) {
   }
 
   const isSelf = user?.id === sellerId;
-  const btnBase =
-    "inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition";
 
   return (
     <div className="flex flex-col gap-1.5 sm:items-end">
@@ -87,11 +85,12 @@ export default function FollowButton({ sellerId }: { sellerId: string }) {
       {loading ? (
         <div
           aria-hidden
-          className="h-10 w-28 animate-pulse rounded-xl bg-zinc-200"
+          className="h-9 w-28 animate-pulse rounded-full bg-zinc-200"
         />
       ) : isSelf ? (
         <span
-          className={`${btnBase} border border-zinc-200 bg-zinc-50 text-zinc-500`}
+          style={{ cursor: "default" }}
+          className="btn border border-zinc-200 bg-zinc-50 text-zinc-500"
         >
           Your profile
         </span>
@@ -101,17 +100,14 @@ export default function FollowButton({ sellerId }: { sellerId: string }) {
           disabled={busy}
           className={
             following
-              ? `${btnBase} border border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400`
-              : `${btnBase} bg-emerald-600 text-white hover:bg-emerald-700`
+              ? "btn border border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400"
+              : "btn btn-primary"
           }
         >
           {busy ? "…" : following ? "✓ Following" : "+ Follow"}
         </button>
       ) : (
-        <Link
-          href="/signup"
-          className={`${btnBase} bg-emerald-600 text-white hover:bg-emerald-700`}
-        >
+        <Link href="/signup" className="btn btn-primary">
           Sign up to follow
         </Link>
       )}

@@ -74,7 +74,9 @@ export default function SavedPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <h1 className="text-2xl font-extrabold tracking-tight">Saved ads</h1>
+      <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+        Saved ads
+      </h1>
       <p className="mt-1 text-sm text-zinc-600">
         Ads you saved for later — only you can ever see this list.
       </p>
