@@ -7,15 +7,13 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-> **Latest (28 Dec): review round on the Yaba batch** — Tony: the
-> "Near a campus / landmark" prompts (post form + filter) were not
-> what he asked for → **both removed**; the search bar now does the
-> work (`q=near unilag` resolves the landmark → its area words widen
-> the location match; plain keywords match location too) and the
-> cities list was completed for Lagos (Somolu, Bariga + 21 more → 37).
-> **`RUN-THIS-IN-SUPABASE-20.sql` is the one thing to run next**
-> (test-cities SKIPs its 2 new checks until then). Draft updated —
-> Remaining: RUN-20 → Tony's review → ONE `--prod` on 20 Jan.
+> **Latest (29 Dec): everything built + migrated + tested — waiting
+> on Tony's final draft review.** The Yaba batch (swap deals · 3-way
+> condition · offer bar · swipe gallery · WebP), the review round
+> (landmark prompts removed, area-aware search, Lagos cities 14 → 37)
+> and **RUN-19 + RUN-20 both RAN** → full suite fresh **446/446
+> across 19 files**. Remaining: Tony reviews the draft → ONE `--prod`
+> on 20 Jan (or sooner if credits appear).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
@@ -461,8 +459,13 @@ Gate: tsc 0, build green, eslint **8** baseline; test-locations
 "near unilag" + "near yaba"), test-cities **21 passed + SKIP**.
 Draft (same URL): prompts verified gone from /post + /listings,
 `q=near+yaba` returns the Yaba ads (2 cards), `q=yaba` returns 4,
-ad page unchanged. Remaining: Tony runs RUN-20 → review → ONE
-`--prod` on 20 Jan.
+ad page unchanged. **`RUN-THIS-IN-SUPABASE-20.sql` RAN 29 Dec**
+("Success. No rows returned") — test-cities' 2 new checks went live
+(**23/23**: Somolu + Shomolu + Bariga present, Lagos ≥ 30 areas).
+**Full suite fresh after RUN-20: 446/446 across 19 files**, every
+file green first-run (test-locations 36 with the 2 search checks,
+test-nigeria 21, test-premium 92 …). Remaining: Tony reviews the
+draft → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
