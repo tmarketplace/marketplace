@@ -9,11 +9,12 @@
 
 > **Latest (29 Dec): everything built + migrated + tested — waiting
 > on Tony's final draft review.** The Yaba batch (swap deals · 3-way
-> condition · offer bar · swipe gallery · WebP), the review round
-> (landmark prompts removed, area-aware search, Lagos cities 14 → 37)
-> and **RUN-19 + RUN-20 both RAN** → full suite fresh **446/446
-> across 19 files**. Remaining: Tony reviews the draft → ONE `--prod`
-> on 20 Jan (or sooner if credits appear).
+> condition · offer bar · swipe gallery · WebP), both review rounds
+> (landmark prompts removed, area-aware search, Lagos cities 14 → 37,
+> feature-duration dropdown + banner copy) and **RUN-19 + RUN-20 both
+> RAN** → full suite fresh **446/446 across 19 files**. Remaining:
+> Tony reviews the draft → ONE `--prod` on 20 Jan (or sooner if
+> credits appear).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
@@ -466,6 +467,23 @@ ad page unchanged. **`RUN-THIS-IN-SUPABASE-20.sql` RAN 29 Dec**
 file green first-run (test-locations 36 with the 2 search checks,
 test-nigeria 21, test-premium 92 …). Remaining: Tony reviews the
 draft → ONE `--prod` on 20 Jan.
+
+**29 Dec — review note 2: feature-duration dropdown + banner copy
+(free draft, no SQL):** Tony's next pass on /post. **(1)** The green
+banner at the top no longer promises anything about the last step —
+it's just "✅ Free to post — this ad costs nothing." **(2)** The
+review page's single "⭐ Feature this ad — ₦7,000 for 30 days" option
+now carries a **dropdown of durations, lowest first, 7 days
+pre-selected**: 7 / 14 / 30 days at **₦2,000 / ₦3,500 / ₦7,000**
+(live `premium_settings`, admin-editable on /admin/payments). The
+option's label, its description and the Publish button all follow the
+chosen tier, and publishing sends `days` to checkout — the DB prices
+7/14/30 per tier and refuses odd lengths (test-premium's tier checks
+already cover this end to end). Pre-RUN-11 fallback = the old single
+30-day option; picking a tier also selects the feature radio. Gate:
+tsc 0 · build green · eslint **8** baseline; draft smoke /post
+/listings /pricing all 200. Remaining: Tony's review → ONE `--prod`
+on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

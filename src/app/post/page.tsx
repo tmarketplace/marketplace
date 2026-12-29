@@ -179,6 +179,21 @@ export default function PostPage() {
   // pack price from the public row.
   const [promo, setPromo] = useState<"free" | "feature" | null>(null);
   const [featuredKobo, setFeaturedKobo] = useState<number | null>(null);
+  // 0018 tiers for the review-page duration dropdown (Tony, 29 Dec:
+  // "start with the lowest which is 7 days"). Null until the prices
+  // load — and permanently on pre-RUN-11 databases — so the review
+  // step keeps showing the single 30-day option as before.
+  const [featuredTiers, setFeaturedTiers] = useState<
+    { days: number; kobo: number }[] | null
+  >(null);
+  const [promoDays, setPromoDays] = useState(7);
+
+  // What the dropdown is on right now — falls back to the 30-day
+  // price when the tiers haven't loaded.
+  const featureDays =
+    featuredTiers?.find((t) => t.days === promoDays)?.days ?? 30;
+  const featureKobo =
+    featuredTiers?.find((t) => t.days === promoDays)?.kobo ?? featuredKobo;
 
   const refreshGate = useCallback(async () => {
     const g = await postingState(category);
@@ -199,12 +214,27 @@ export default function PostPage() {
     let cancelled = false;
     supabase
       .from("premium_settings")
-      .select("pack_size, pack_kobo, featured_kobo")
+      .select(
+        "pack_size, pack_kobo, featured_kobo, featured_7_kobo, featured_14_kobo",
+      )
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (cancelled || !data) return;
         setPack({ size: Number(data.pack_size), kobo: Number(data.pack_kobo) });
         setFeaturedKobo(Number(data.featured_kobo));
+        // Tier columns exist since RUN-11 (0018); without them the
+        // review step keeps the single 30-day option.
+        if (
+          !error &&
+          data.featured_7_kobo !== null &&
+          data.featured_7_kobo !== undefined
+        ) {
+          setFeaturedTiers([
+            { days: 7, kobo: Number(data.featured_7_kobo) },
+            { days: 14, kobo: Number(data.featured_14_kobo) },
+            { days: 30, kobo: Number(data.featured_kobo) },
+          ]);
+        }
       });
     return () => {
       cancelled = true;
@@ -724,6 +754,9 @@ export default function PostPage() {
         const promo = await startCheckout({
           purpose: "featured_ad",
           listingId: inserted.id,
+          // Tier length when the prices loaded — the DB prices 7/14/30
+          // from premium_settings (no days = the 30-day tier).
+          ...(featuredTiers ? { days: promoDays } : {}),
           returnTo: "/my-ads",
         });
         if (promo.status === "checkout") return; // navigating to /pay now
@@ -926,8 +959,6 @@ export default function PostPage() {
             gate.credits === 0 && (
               <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
                 ✅ <strong>Free to post</strong> — this ad costs nothing.
-                On the last step you can optionally ⭐ Feature it to reach
-                more buyers.
               </div>
             )}
 
@@ -1540,21 +1571,43 @@ export default function PostPage() {
                       <span className="min-w-0">
                         <span className="block text-sm font-medium text-zinc-900">
                           ⭐ Feature this ad
-                          {featuredKobo !== null && (
+                          {featureKobo !== null && (
                             <>
                               {" "}
                               —{" "}
-                              {featuredKobo > 0
-                                ? `${koboToNaira(featuredKobo)} for 30 days`
+                              {featureKobo > 0
+                                ? `${koboToNaira(featureKobo)} for ${featureDays} days`
                                 : "free"}
                             </>
                           )}
                         </span>
                         <span className="mt-0.5 block text-xs text-zinc-500">
-                          {featuredKobo && featuredKobo > 0
-                            ? "Shows it at the top of every list for 30 days — you pay on the next page, after publishing."
-                            : "Shows it at the top of every list with a Featured badge for 30 days."}
+                          {featureKobo && featureKobo > 0
+                            ? `Shows it at the top of every list for ${featureDays} days — you pay on the next page, after publishing.`
+                            : `Shows it at the top of every list with a Featured badge for ${featureDays} days.`}
                         </span>
+                        {/* Duration picker — 7/14/30 straight from
+                            premium_settings, lowest first and pre-selected
+                            (Tony, 29 Dec). Picking a tier also selects the
+                            feature option. */}
+                        {featuredTiers && (
+                          <select
+                            value={promoDays}
+                            onChange={(e) => {
+                              setPromoDays(Number(e.target.value));
+                              setPromo("feature");
+                            }}
+                            aria-label="Feature length"
+                            className="field mt-2 block w-full text-xs"
+                          >
+                            {featuredTiers.map((t) => (
+                              <option key={t.days} value={t.days}>
+                                Feature for {t.days} days —{" "}
+                                {t.kobo > 0 ? koboToNaira(t.kobo) : "Free"}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </span>
                     </label>
                   </div>
@@ -1597,8 +1650,8 @@ export default function PostPage() {
                       ? "Choose how to publish"
                       : promo === "feature"
                         ? `Publish ad & ⭐ Feature — ${
-                            featuredKobo && featuredKobo > 0
-                              ? koboToNaira(featuredKobo)
+                            featureKobo && featureKobo > 0
+                              ? koboToNaira(featureKobo)
                               : "free"
                           }`
                         : gate && gate.fee_kobo > 0
