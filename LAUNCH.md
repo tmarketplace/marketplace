@@ -53,6 +53,14 @@
 > shared `.btn` pill system with matching loading skeletons. Gate:
 > tsc 0 · build green · eslint 8 · smoke 200s with the new markup
 > verified on the draft (alias updated).
+> **Upload fix (deploy `6b342c50`, commit `138beb8`):** Tony's first
+> photo posts since the WebP step (RUN-19) came out fully transparent —
+> his device decodes images to an empty canvas and the new WebP step
+> compressed that emptiness. `canvasIsBlank()` now samples every canvas
+> (hash → watermark → WebP) and falls back to the original file, so a
+> broken decode can never ship a blank picture; the upload
+> content-type also handles png now. Gates: tsc 0 · build green ·
+> eslint 8; alias verified on the new build.
 > Remaining: Tony's Wave 3 review → final review → ONE `--prod` on
 > 20 Jan. Suite fresh **473/473 across 20 files** (RUN-21 + RUN-22
 > RAN 29 Dec).
