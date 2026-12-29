@@ -17,6 +17,12 @@ export async function imageHash(file: File): Promise<string> {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("Canvas unavailable.");
   ctx.drawImage(bmp, 0, 0, W, H);
+  // A blank decode (broken GPU/decoder path) would fingerprint every
+  // same-sized photo identically — return "no hash" instead.
+  if (canvasIsBlank(ctx, W, H)) {
+    bmp.close();
+    return "";
+  }
   const { data } = ctx.getImageData(0, 0, W, H);
 
   const gray: number[] = [];
@@ -51,6 +57,11 @@ export async function watermarkImage(file: File): Promise<Blob> {
 
   ctx.drawImage(bmp, 0, 0);
   bmp.close();
+
+  // Some devices decode to a canvas with the right size but no pixels
+  // (fully transparent). Rather than watermarking and shipping a blank
+  // picture, send the original file through untouched.
+  if (canvasIsBlank(ctx, canvas.width, canvas.height)) return file;
 
   const minSide = Math.min(canvas.width, canvas.height);
   const fontSize = Math.max(18, Math.round(minSide / 14));
@@ -94,7 +105,8 @@ export async function toWebp(
   jpeg: Blob,
   maxSide = 1600,
   quality = 0.8,
-): Promise<{ blob: Blob; ext: "webp" | "jpg" }> {
+): Promise<{ blob: Blob; ext: "webp" | "jpg" | "png" }> {
+  const fallback = { blob: jpeg, ext: blobExt(jpeg) };
   try {
     const bmp = await createImageBitmap(jpeg);
     const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
@@ -102,15 +114,58 @@ export async function toWebp(
     canvas.width = Math.max(1, Math.round(bmp.width * scale));
     canvas.height = Math.max(1, Math.round(bmp.height * scale));
     const ctx = canvas.getContext("2d");
-    if (!ctx) return { blob: jpeg, ext: "jpg" };
+    if (!ctx) return fallback;
     ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close();
+    // The decode can silently produce no pixels on some devices — keep
+    // the input rather than compressing a blank canvas to WebP.
+    if (canvasIsBlank(ctx, canvas.width, canvas.height)) return fallback;
     const out = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, "image/webp", quality),
     );
-    if (!out || out.type !== "image/webp") return { blob: jpeg, ext: "jpg" };
+    if (!out || out.type !== "image/webp") return fallback;
     return { blob: out, ext: "webp" };
   } catch {
-    return { blob: jpeg, ext: "jpg" };
+    return fallback;
   }
+}
+
+/** Extension matching a blob's declared type (upload fallback paths). */
+function blobExt(b: Blob): "webp" | "jpg" | "png" {
+  if (b.type === "image/png") return "png";
+  if (b.type === "image/webp") return "webp";
+  return "jpg";
+}
+
+/**
+ * True when a canvas draw produced nothing usable. Some devices (a
+ * broken GPU/decoder path) hand back a canvas with the correct
+ * dimensions but every pixel untouched: a real photo always differs
+ * somewhere across a spread of samples, an unpainted canvas never does.
+ * A false positive is harmless — the caller falls back to the source
+ * bytes, which are still a real picture.
+ */
+function canvasIsBlank(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+): boolean {
+  if (w < 1 || h < 1) return true;
+  const xs = [0, w >> 2, w >> 1, w - (w >> 2), w - 1];
+  const ys = [0, h >> 2, h >> 1, h - (h >> 2), h - 1];
+  let ref: number[] | null = null;
+  for (const y of ys) {
+    for (const x of xs) {
+      const { data } = ctx.getImageData(x, y, 1, 1);
+      const px = [data[0], data[1], data[2], data[3]];
+      if (ref === null) {
+        ref = px;
+      } else {
+        for (let i = 0; i < 4; i++) {
+          if (Math.abs(px[i] - ref[i]) > 4) return false;
+        }
+      }
+    }
+  }
+  return true;
 }

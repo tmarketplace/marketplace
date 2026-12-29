@@ -746,7 +746,12 @@ export default function PostPage() {
         const { error: uploadError } = await supabase.storage
           .from("listing-images")
           .upload(path, blob, {
-            contentType: ext === "webp" ? "image/webp" : "image/jpeg",
+            contentType:
+              ext === "webp"
+                ? "image/webp"
+                : ext === "png"
+                  ? "image/png"
+                  : "image/jpeg",
             upsert: false,
           });
         if (uploadError) throw new Error(uploadError.message);
