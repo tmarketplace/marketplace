@@ -124,14 +124,17 @@ function EditAdContent() {
         loadedFor.current = listingId;
         setExisting(data);
         setTitle(data.title);
-        setPrice(String(data.price));
+        setPrice(data.price == null ? "" : String(data.price));
         setCategory(data.category);
         setDescription(data.description ?? "");
         const { city: c, state: s } = parseLocation(data.location);
         setCity(c);
         setState(s);
+        // Orphaned snapshot of an older edit form — kept compiling only
+        // (the live form is page.tsx); 0026's condition values pass
+        // through as strings.
         setCondition(
-          (data.condition as "new" | "used" | null) ?? "",
+          ((data.condition as string | null) ?? "") as "" | "new" | "used",
         );
         setPropertyType(data.property_type ?? "");
         setPurpose((data.purpose as "sale" | "rent" | null) ?? "");

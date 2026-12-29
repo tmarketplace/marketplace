@@ -136,9 +136,9 @@ body {
   border-radius: 14px;
 }
 
-/* Sticky mobile action bar clearance */
+/* Sticky mobile action bar clearance (two-row bar since 0026) */
 .pb-safe-bar {
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
 }
 @media (min-width: 768px) {
   .pb-safe-bar {

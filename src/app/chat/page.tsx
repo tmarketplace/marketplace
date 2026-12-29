@@ -12,7 +12,7 @@ import {
   type Conversation,
   type Message,
 } from "@/lib/chat";
-import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
+import { listingCoverImage, priceLabel, timeAgo } from "@/lib/listings";
 
 type Row = {
   conv: Conversation;
@@ -188,7 +188,7 @@ export default function InboxPage() {
                 </div>
                 <p className="truncate text-xs text-zinc-500">
                   {listing ? listing.title : "Deleted ad"}
-                  {listing && ` · ${formatPrice(listing.price)}`}
+                  {listing && ` · ${priceLabel(listing)}`}
                 </p>
                 <p
                   className={`mt-0.5 truncate text-sm ${

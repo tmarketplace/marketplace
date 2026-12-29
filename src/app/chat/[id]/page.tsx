@@ -11,7 +11,7 @@ import {
   type Conversation,
   type Message,
 } from "@/lib/chat";
-import { formatPrice, listingCoverImage, timeAgo } from "@/lib/listings";
+import { listingCoverImage, priceLabel, timeAgo } from "@/lib/listings";
 import { CHAT_QUICK_MESSAGES } from "@/lib/quick-messages";
 
 // Mark a thread read using the SERVER clock (mark_conversation_read, added
@@ -299,7 +299,7 @@ function ThreadContent() {
               href={`/listings/${listing.id}`}
               className="block truncate text-xs text-zinc-500 hover:text-emerald-700"
             >
-              {listing.title} · {formatPrice(listing.price)}
+              {listing.title} · {priceLabel(listing)}
             </Link>
           ) : (
             <p className="text-xs text-zinc-500">Deleted ad</p>

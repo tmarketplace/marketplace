@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
-import { formatPrice, isFeatured, listingImages, propertySpecs, timeAgo } from "@/lib/listings";
+import { conditionLabel, formatPrice, isFeatured, listingImages, normalizeCondition, priceLabel, propertySpecs, timeAgo } from "@/lib/listings";
 import ChatButton from "@/components/ChatButton";
 import ReportButton from "@/components/ReportButton";
 import ImageGallery from "@/components/ImageGallery";
@@ -48,13 +48,15 @@ export async function generateMetadata(
   const listing = await getListing(id);
   if (!listing) return { title: "Ad not found" };
 
-  const price = formatPrice(listing.price);
+  const price = priceLabel(listing);
   const place = listing.location ? ` in ${listing.location}` : "";
-  const conditionLabel = listing.condition ? `${listing.condition === "new" ? "New" : "Used"} — ` : "";
+  const conditionText = listing.condition
+    ? `${conditionLabel(listing.condition)} — `
+    : "";
   const specText = propertySpecs(listing).length
     ? `${propertySpecs(listing).join(" · ")} — `
     : "";
-  const description = `${specText}${conditionLabel}${price}${place} — ${listing.title}. ${
+  const description = `${specText}${conditionText}${price}${place} — ${listing.title}. ${
     listing.description || "View details and chat with the seller."
   }`.slice(0, 160);
   const image = listingImages(listing).find((src) => src.startsWith("http")) ?? null;
@@ -118,10 +120,30 @@ async function ListingContent({
   // 0023 — same-category live ads for the bottom grid (never this one)
   const similar = await getSimilar(listing);
 
+  // 0026 — campus & landmark tags ("Near UNILAG Main Gate"); a missing
+  // table (pre-RUN-19) or a missing embed just means no chips.
+  const { data: tagRows } = await supabase
+    .from("listing_landmarks")
+    .select("landmark_id, landmarks(name)")
+    .eq("listing_id", listing.id);
+  const nearbyNames = (tagRows ?? [])
+    .map((r) => {
+      const raw = r.landmarks as
+        | { name?: string }
+        | { name?: string }[]
+        | null;
+      const name = Array.isArray(raw) ? raw[0]?.name : raw?.name;
+      return name ?? null;
+    })
+    .filter((n): n is string => !!n);
+
   const images = listingImages(listing);
   const featured = isFeatured(listing);
-  const conditionBadge =
-    listing.condition === "new" ? "New" : listing.condition === "used" ? "Used" : null;
+  const isSwap = listing.deal_type === "swap";
+  // Legacy pre-RUN-19 rows still say "new"/"used" — normalize once so the
+  // badge colour and JSON-LD itemCondition agree with the relabel RUN-19 does.
+  const cond = normalizeCondition(listing.condition);
+  const conditionBadge = conditionLabel(cond);
   const specs = propertySpecs(listing);
 
   const sellerName = seller?.full_name || "Tonlists member";
@@ -146,7 +168,17 @@ async function ListingContent({
   const stateLabel =
     locationParts.length > 1 ? locationParts[locationParts.length - 1] : null;
 
-  const priceBlock = (
+  const priceBlock = isSwap ? (
+    <>
+      Swap
+      {listing.price != null && listing.price > 0 && (
+        <span className="text-base font-medium text-zinc-500">
+          {" "}
+          +{formatPrice(listing.price)} wanted
+        </span>
+      )}
+    </>
+  ) : (
     <>
       {formatPrice(listing.price)}
       {listing.purpose === "rent" && (
@@ -186,9 +218,11 @@ async function ListingContent({
             {conditionBadge && (
               <span
                 className={`inline-block rounded-full border px-3 py-1 text-xs font-semibold ${
-                  listing.condition === "new"
+                  cond === "brand_new"
                     ? "border-emerald-300 bg-emerald-100 text-emerald-800"
-                    : "border-zinc-300 bg-zinc-100 text-zinc-700"
+                    : cond === "foreign_used"
+                      ? "border-sky-300 bg-sky-100 text-sky-800"
+                      : "border-zinc-300 bg-zinc-100 text-zinc-700"
                 }`}
               >
                 {conditionBadge}
@@ -199,6 +233,15 @@ async function ListingContent({
                 📍 {stateLabel}
               </span>
             )}
+            {/* 0026 — campus & landmark proximity tags */}
+            {nearbyNames.map((name) => (
+              <span
+                key={name}
+                className="inline-block rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-700"
+              >
+                📍 Near {name}
+              </span>
+            ))}
           </div>
 
           {specs.length > 0 && (
@@ -283,8 +326,18 @@ async function ListingContent({
             />
           </div>
 
-          <div className="hidden md:block">
-            <ChatButton listing={listing} />
+          {/* 0024 — chat opens the quick-message popup; desktop gets the
+              same two actions as the sticky bar (0026). */}
+          <div className="hidden gap-2 md:flex">
+            <ChatButton listing={listing} grow />
+            <ChatButton
+              listing={listing}
+              grow
+              dark
+              shopperOnly
+              label="🤝 Make an offer"
+              preset="I'd like to make an offer: ₦"
+            />
           </div>
 
           {/* Safety tips */}
@@ -323,21 +376,24 @@ async function ListingContent({
             description: listing.description || undefined,
             image: images.filter((src) => src.startsWith("http")),
             itemCondition:
-              listing.condition === "new"
+              cond === "brand_new"
                 ? "https://schema.org/NewCondition"
-                : listing.condition === "used"
+                : cond
                   ? "https://schema.org/UsedCondition"
                   : undefined,
-            offers: {
-              "@type": "Offer",
-              price: listing.price,
-              priceCurrency: "NGN",
-              availability:
-                listing.status === "active"
-                  ? "https://schema.org/InStock"
-                  : "https://schema.org/SoldOut",
-              url: `https://tonlists.netlify.app/listings/${listing.id}`,
-            },
+            // Swap ads ask for an item, not money — no offer to quote (0026).
+            offers: isSwap
+              ? undefined
+              : {
+                  "@type": "Offer",
+                  price: listing.price ?? 0,
+                  priceCurrency: "NGN",
+                  availability:
+                    listing.status === "active"
+                      ? "https://schema.org/InStock"
+                      : "https://schema.org/SoldOut",
+                  url: `https://tonlists.netlify.app/listings/${listing.id}`,
+                },
           }),
         }}
       />
@@ -361,17 +417,29 @@ async function ListingContent({
         </section>
       )}
 
-      {/* Sticky mobile contact bar */}
+      {/* Sticky mobile contact bar — two high-contrast actions (0026):
+          price/title above, Chat + Make an offer always visible. */}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 px-4 py-3 shadow-[0_-6px_20px_rgba(24,24,27,0.08)] backdrop-blur md:hidden">
-        <div className="mx-auto flex max-w-4xl items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-extrabold text-emerald-700">
+        <div className="mx-auto max-w-4xl">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0 truncate text-base font-extrabold text-emerald-700 sm:text-lg">
               {priceBlock}
             </p>
-            <p className="truncate text-xs text-zinc-500">{listing.title}</p>
+            <p className="min-w-0 truncate text-xs text-zinc-500">
+              {listing.title}
+            </p>
           </div>
-          <div className="w-40 shrink-0">
-            <ChatButton listing={listing} compact />
+          <div className="mt-2 flex gap-2">
+            <ChatButton listing={listing} compact grow />
+            <ChatButton
+              listing={listing}
+              compact
+              grow
+              dark
+              shopperOnly
+              label="🤝 Make an offer"
+              preset="I'd like to make an offer: ₦"
+            />
           </div>
         </div>
       </div>

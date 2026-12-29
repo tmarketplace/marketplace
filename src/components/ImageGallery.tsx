@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-/** Main photo + clickable thumbnails (hidden when the ad has one photo). */
+/**
+ * Photo carousel (0026): a CSS scroll-snap strip — swipe with your
+ * thumb (or trackpad), the counter follows the scroll position, and
+ * the thumbnails still jump to any photo. Zero JS libraries; the
+ * cover photo loads eagerly, the rest lazily (low-data mode).
+ */
 export default function ImageGallery({
   images,
   alt,
@@ -11,6 +16,7 @@ export default function ImageGallery({
   alt: string;
 }) {
   const [index, setIndex] = useState(0);
+  const stripRef = useRef<HTMLDivElement>(null);
 
   if (images.length === 0) {
     return (
@@ -22,17 +28,45 @@ export default function ImageGallery({
 
   const safeIndex = Math.min(index, images.length - 1);
 
+  // Keep the counter in step with a swipe (one setState per photo, no loops).
+  function onScroll() {
+    const el = stripRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const i = Math.round(el.scrollLeft / el.clientWidth);
+    if (i !== index && i >= 0 && i < images.length) setIndex(i);
+  }
+
+  function goTo(i: number) {
+    const el = stripRef.current;
+    if (!el) return;
+    el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
+    setIndex(i);
+  }
+
   return (
     <div>
-      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 shadow-sm">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={images[safeIndex]}
-          alt={`${alt} — photo ${safeIndex + 1} of ${images.length}`}
-          className="h-full w-full object-cover"
-        />
+      <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 shadow-sm">
+        <div
+          ref={stripRef}
+          onScroll={onScroll}
+          className="no-scrollbar flex aspect-[4/3] snap-x snap-mandatory overflow-x-auto"
+        >
+          {images.map((src, i) => (
+            <div key={i} className="w-full shrink-0 snap-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={src}
+                alt={`${alt} — photo ${i + 1} of ${images.length}`}
+                className="h-full w-full object-cover"
+                loading={i === 0 ? "eager" : "lazy"}
+                decoding="async"
+                draggable={false}
+              />
+            </div>
+          ))}
+        </div>
         {images.length > 1 && (
-          <span className="absolute bottom-3 right-3 rounded-full bg-zinc-900/70 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
+          <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-zinc-900/70 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
             {safeIndex + 1} / {images.length}
           </span>
         )}
@@ -44,8 +78,9 @@ export default function ImageGallery({
             <li key={i} className="shrink-0">
               <button
                 type="button"
-                onClick={() => setIndex(i)}
+                onClick={() => goTo(i)}
                 aria-label={`Show photo ${i + 1}`}
+                aria-current={i === safeIndex ? "true" : undefined}
                 className={`block overflow-hidden rounded-xl border-2 transition ${
                   i === safeIndex
                     ? "border-emerald-600"

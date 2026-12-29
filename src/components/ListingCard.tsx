@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Listing } from "@/lib/listings";
-import { formatPrice, isFeatured, isTop, listingCoverImage, purposeLabel, propertySpecs, timeAgo } from "@/lib/listings";
+import { isFeatured, isTop, listingCoverImage, normalizeCondition, priceLabel, purposeLabel, propertySpecs, timeAgo } from "@/lib/listings";
 
 export default function ListingCard({ listing }: { listing: Listing }) {
   const imageUrl = listingCoverImage(listing);
@@ -8,19 +8,29 @@ export default function ListingCard({ listing }: { listing: Listing }) {
   const featured = isFeatured(listing);
   const top = isTop(listing);
 
-  // Badge priority: New/Used for goods, For Sale/For Rent for property
+  // Badge priority: condition for goods, For Sale/For Rent for property.
+  // 0026 — three conditions (Brand New / Foreign Used / Locally Used);
+  // swap ads show their deal in the price slot instead of a naira figure.
+  // normalizeCondition maps legacy pre-RUN-19 "new"/"used" rows too.
+  const cond = normalizeCondition(listing.condition);
   const badgeText =
-    listing.condition === "new"
-      ? "New"
-      : listing.condition === "used"
-        ? "Used"
-        : purposeLabel(listing.purpose);
+    cond === "brand_new"
+      ? "Brand New"
+      : cond === "foreign_used"
+        ? "Foreign Used"
+        : cond === "locally_used"
+          ? "Locally Used"
+          : purposeLabel(listing.purpose);
   const badgeClass =
-    listing.condition === "used"
-      ? "bg-zinc-900/80 text-white"
-      : listing.purpose === "rent"
-        ? "bg-amber-500 text-white"
-        : "bg-emerald-600 text-white";
+    cond === "foreign_used"
+      ? "bg-sky-600 text-white"
+      : cond === "locally_used"
+        ? "bg-zinc-900/80 text-white"
+        : cond === "brand_new"
+          ? "bg-emerald-600 text-white"
+          : listing.purpose === "rent"
+            ? "bg-amber-500 text-white"
+            : "bg-emerald-600 text-white";
 
   const metaPrefix = [
     ...(specs.length > 0 ? [specs.join(" · ")] : []),
@@ -72,7 +82,7 @@ export default function ListingCard({ listing }: { listing: Listing }) {
 
       <div className="flex flex-1 flex-col p-3">
         <span className="text-base font-semibold text-emerald-700">
-          {formatPrice(listing.price)}
+          {priceLabel(listing)}
           {listing.purpose === "rent" && (
             <span className="text-xs font-medium text-zinc-500"> /yr</span>
           )}

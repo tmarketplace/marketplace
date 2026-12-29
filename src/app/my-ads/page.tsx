@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import { formatPrice, listingCoverImage, timeAgo, type Listing } from "@/lib/listings";
+import { listingCoverImage, priceLabel, timeAgo, type Listing } from "@/lib/listings";
 import { koboToNaira, postingState } from "@/lib/payments";
 import FeatureButton from "@/components/FeatureButton";
 import GoProButton from "@/components/GoProButton";
@@ -481,7 +481,7 @@ export default function MyAdsPage() {
                       </span>
                     </div>
                     <p className="mt-1 text-base font-bold text-emerald-700">
-                      {formatPrice(listing.price)}
+                      {priceLabel(listing)}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-zinc-500">
                       {listing.category}

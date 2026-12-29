@@ -7,6 +7,14 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
+> **Latest (28 Dec): "Beat Jiji in Yaba" batch** — swap deals · 3-way
+> condition · sticky Chat/Make-an-offer bar · swipe gallery · campus
+> landmarks · WebP uploads. Built, gated (tsc 0 · build green · eslint
+> 8 baseline · targeted regressions green) and on the free draft.
+> **`RUN-THIS-IN-SUPABASE-19.sql` is the one thing Tony must run**
+> (test-nigeria SKIPs until then). Suite baseline 421/421 across 18
+> files — full story in the last dated entry in §0.
+
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
 Stage 7 redesign are LIVE. Phase 4's DATABASE is live too, and its new
@@ -375,6 +383,49 @@ can review, public read, average math, duplicates/self/anon/
 unchatted/rating-7 blocked, author edits + delete work, strangers'
 attacks filter to zero), suite now **421/421** across 18 runnable
 files. Remaining: Tony reviews → ONE `--prod` on 20 Jan.
+
+**28 Dec — "BEAT JIJI IN YABA" (free draft; RUN-19 PENDING):** six
+Nigeria-specific features. **1. Swap deals** — `deal_type`
+(sale|swap) on listings; a pure swap stores a **NULL price** (new
+check: price ≥ 0, NOT NULL only for sales); Sell|Swap toggle on the
+post + edit forms (hidden for Real Estate — always a sale there);
+`priceLabel()` renders ₦X / **Swap** / Swap · +₦5,000 (chat threads,
+My ads, cards, metadata all use it); swap ads are free. **2.
+Three-way condition** — exactly **Brand New · Foreign Used · Locally
+Used** pills with hints (foreign = UK/US used → blue badge, local =
+used in Nigeria); RUN-19 relabels old `new`→brand_new and
+`used`→locally_used *with the moderation trigger disabled* so no ad
+re-queues, and the code normalizes legacy values until then (badges,
+metadata and the edit-form pill stay correct pre-RUN-19). **3.
+Sticky action bar** on ad pages — price/title row + two high-contrast
+buttons **💬 Chat** and **🤝 Make an offer** (offer = a ChatButton
+with preset "I'd like to make an offer: ₦", dark, `shopperOnly` so it
+renders null for guests/owners and the two states never duplicate);
+desktop gets the same pair as a two-button row. **4. Swipeable
+gallery** — CSS scroll-snap strip + live counter + thumbnails, no
+library; first image eager, rest lazy + `decoding="async"`. **5.
+Campus landmarks** — seeded trio (UNILAG Main Gate, YabaTech, FCE
+Akoka), `listing_landmarks` join (owner-only tags, public read, no
+client writes to `landmarks`), max-3 chips on post/edit, 📍 chips on
+ad detail only (no card N+1), and a "Near &lt;campus&gt;" filter on
+/listings via a two-step query that degrades to no-filter pre-RUN-19.
+**6. WebP lite** — `toWebp()` runs after `watermarkImage()` in post +
+edit (q0.8, max 1600px, `.webp` + `image/webp`, jpeg fallback on
+failure); no backfill of existing ads. Migration
+`0026_swap_condition_landmarks.sql` → **`RUN-THIS-IN-SUPABASE-19.sql`
+delivered, libpg-query OK, NOT YET RUN** — everything stays green
+before it: the deal filter retries without `deal_type`, landmark UI
+renders nothing, null-price swap saves get a friendly "needs one
+small database update" message. Gate: tsc 0, build green, eslint
+**8** baseline (no new setState-in-effect), targeted regressions
+test-moderation **20/20** · test-catalog **23/23** · test-premium
+**92/92** · test-saves **11/11**, new `scripts/test-nigeria.mjs`
+(~20 checks) **SKIPs until RUN-19** → suite **421/421** across 18
+runnable files. Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app** — smoke-verified 200
+on every filter combo incl. the pre-RUN-19 degradation paths, gallery
+strip/counter/thumbnails and JSON-LD present. Remaining: Tony runs
+RUN-19 → test-nigeria goes live → review → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

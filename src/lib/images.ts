@@ -83,3 +83,34 @@ export async function watermarkImage(file: File): Promise<Blob> {
   if (!blob) throw new Error("Could not process this photo.");
   return blob;
 }
+
+/**
+ * Low-data mode (0026): re-encode a watermarked photo as WebP at a
+ * capped size — a phone JPEG shrinks ~80%, which matters on Nigerian
+ * mobile data. Browsers that can't encode WebP (or fail) just get the
+ * input blob back and the upload proceeds as JPEG.
+ */
+export async function toWebp(
+  jpeg: Blob,
+  maxSide = 1600,
+  quality = 0.8,
+): Promise<{ blob: Blob; ext: "webp" | "jpg" }> {
+  try {
+    const bmp = await createImageBitmap(jpeg);
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return { blob: jpeg, ext: "jpg" };
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    const out = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/webp", quality),
+    );
+    if (!out || out.type !== "image/webp") return { blob: jpeg, ext: "jpg" };
+    return { blob: out, ext: "webp" };
+  } catch {
+    return { blob: jpeg, ext: "jpg" };
+  }
+}

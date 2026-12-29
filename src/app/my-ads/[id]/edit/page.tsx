@@ -13,8 +13,15 @@ import {
   isPropertyCategory,
   type CatalogCategory,
 } from "@/lib/catalog";
-import { imageHash, watermarkImage } from "@/lib/images";
-import { listingImageUrl, type Listing } from "@/lib/listings";
+import { imageHash, toWebp, watermarkImage } from "@/lib/images";
+import {
+  CONDITIONS,
+  listingImageUrl,
+  normalizeCondition,
+  type ConditionValue,
+  type Listing,
+} from "@/lib/listings";
+import LandmarkPicker from "@/components/LandmarkPicker";
 
 const MAX_PHOTOS = 8;
 const MIN_PHOTOS = 2;
@@ -69,7 +76,12 @@ function EditAdContent() {
   const [category, setCategory] = useState<string>(FALLBACK_CATEGORIES[0].name);
   const [state, setState] = useState("");
   const [city, setCity] = useState("");
-  const [condition, setCondition] = useState<"" | "new" | "used">("");
+  const [condition, setCondition] = useState<"" | ConditionValue>("");
+  // 0026 — Sell | Swap (goods only) + campus/landmark tags. tagsEnabled
+  // flips on once the listing's tags load, i.e. RUN-19 has run.
+  const [dealType, setDealType] = useState<"sale" | "swap">("sale");
+  const [landmarkIds, setLandmarkIds] = useState<string[]>([]);
+  const [tagsEnabled, setTagsEnabled] = useState(false);
   const [propertyType, setPropertyType] = useState("");
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
@@ -96,6 +108,9 @@ function EditAdContent() {
   const isRealEstate = isPropertyCategory(categories, category);
   const needsBedrooms =
     isRealEstate && propertyType !== "" && propertyType !== "Land";
+  // Property can never be swapped — derived, so a category change
+  // mid-edit never fights a stored toggle value.
+  const effectiveDeal: "sale" | "swap" = isRealEstate ? "sale" : dealType;
 
   // Redirect guests to the login page
   useEffect(() => {
@@ -160,15 +175,16 @@ function EditAdContent() {
         loadedFor.current = listingId;
         setExisting(data);
         setTitle(data.title);
-        setPrice(String(data.price));
+        setPrice(data.price == null ? "" : String(data.price));
         setCategory(data.category);
         setDescription(data.description ?? "");
         const { city: c, state: s } = parseLocation(data.location, statesRef.current);
         setCity(c);
         setState(s);
-        setCondition(
-          (data.condition as "new" | "used" | null) ?? "",
-        );
+        // Legacy pre-RUN-19 rows still say "new"/"used" — normalize so the
+        // matching pill is pre-selected instead of forcing a re-pick.
+        setCondition(normalizeCondition(data.condition) ?? "");
+        setDealType(data.deal_type ?? "sale");
         setPropertyType(data.property_type ?? "");
         setPurpose((data.purpose as "sale" | "rent" | null) ?? "");
         setBedrooms(
@@ -187,6 +203,18 @@ function EditAdContent() {
         setOriginalPaths(paths);
         setKeptPaths(paths);
         setStatus("ready");
+      });
+
+    // 0026 — the ad's campus tags; a missing table (pre-RUN-19) keeps
+    // tagsEnabled false so the save path skips them entirely.
+    supabase
+      .from("listing_landmarks")
+      .select("landmark_id")
+      .eq("listing_id", listingId)
+      .then(({ data, error }) => {
+        if (cancelled || error || !data) return;
+        setTagsEnabled(true);
+        setLandmarkIds(data.map((r) => r.landmark_id));
       });
 
     return () => {
@@ -290,10 +318,23 @@ function EditAdContent() {
     setNotice(null);
 
     const parsedPrice = Number(price);
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      setError("Please enter a valid price.");
+    // Sale ads must be priced; swap ads may leave cash empty (0026).
+    if (effectiveDeal === "sale") {
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        setError("Please enter a valid price.");
+        return;
+      }
+    } else if (
+      price.trim() !== "" &&
+      (!Number.isFinite(parsedPrice) || parsedPrice < 0)
+    ) {
+      setError("Cash wanted must be 0 or more — leave it empty for a straight swap.");
       return;
     }
+    // null in the row only for a swap with no cash asked — sale prices
+    // are validated above (empty still means ₦0, as before).
+    const priceValue =
+      effectiveDeal === "swap" && price.trim() === "" ? null : parsedPrice;
     if (title.trim().length < 3) {
       setError("Title must be at least 3 characters.");
       return;
@@ -316,7 +357,7 @@ function EditAdContent() {
       return;
     }
     if (needsCondition && !condition) {
-      setError("Please choose whether the item is new or used.");
+      setError("Please choose the condition: Brand New, Foreign Used or Locally Used.");
       return;
     }
     if (isRealEstate && !propertyType) {
@@ -334,21 +375,26 @@ function EditAdContent() {
 
     setBusy(true);
     try {
-      // Watermark + upload the NEW photos (existing ones stay as they are)
+      // Watermark + compress the NEW photos for low-data mode (0026):
+      // WebP at ~q0.8 capped to 1600px — existing ones stay as they are.
       const uploaded: string[] = [];
       for (const photo of newPhotos) {
-        let blob: Blob;
+        let watermarked: Blob;
         try {
-          blob = await watermarkImage(photo.file);
+          watermarked = await watermarkImage(photo.file);
         } catch {
           throw new Error(
             `Couldn't process "${photo.file.name}" — please use JPG or PNG photos.`,
           );
         }
-        const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+        const { blob, ext } = await toWebp(watermarked);
+        const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
         const { error: uploadError } = await supabase.storage
           .from("listing-images")
-          .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+          .upload(path, blob, {
+            contentType: ext === "webp" ? "image/webp" : "image/jpeg",
+            upsert: false,
+          });
         if (uploadError) throw new Error(uploadError.message);
         uploaded.push(path);
       }
@@ -356,24 +402,69 @@ function EditAdContent() {
       const finalPaths = [...keptPaths, ...uploaded];
       const location = `${city.trim()}, ${state}`;
 
-      const { error: updateError } = await supabase
+      const payload = {
+        title: title.trim(),
+        description: description.trim(),
+        price: priceValue,
+        category,
+        location,
+        image_path: finalPaths[0] ?? null, // legacy single-image column
+        image_paths: finalPaths,
+        condition: needsCondition ? condition : null,
+        deal_type: effectiveDeal,
+        property_type: isRealEstate ? propertyType : null,
+        purpose: isRealEstate && purpose ? purpose : null,
+        bedrooms: needsBedrooms ? Number(bedrooms) : null,
+      };
+
+      let { error: updateError } = await supabase
         .from("listings")
-        .update({
-          title: title.trim(),
-          description: description.trim(),
-          price: parsedPrice,
-          category,
-          location,
-          image_path: finalPaths[0] ?? null, // legacy single-image column
-          image_paths: finalPaths,
-          condition: needsCondition ? condition : null,
-          property_type: isRealEstate ? propertyType : null,
-          purpose: isRealEstate && purpose ? purpose : null,
-          bedrooms: needsBedrooms ? Number(bedrooms) : null,
-        })
+        .update(payload)
         .eq("id", listingId)
         .eq("user_id", user.id);
-      if (updateError) throw new Error(updateError.message);
+
+      // Graceful fallback: before RUN-19 the deal_type column (and the
+      // new condition values) don't exist — save everything else.
+      if (
+        updateError &&
+        /(deal_type|listings_condition_check)/.test(updateError.message)
+      ) {
+        const legacyPayload: Record<string, unknown> = { ...payload };
+        delete legacyPayload.deal_type;
+        delete legacyPayload.condition;
+        ({ error: updateError } = await supabase
+          .from("listings")
+          .update(legacyPayload)
+          .eq("id", listingId)
+          .eq("user_id", user.id));
+      }
+      if (updateError) {
+        // Pure swap before RUN-19: price is still NOT NULL there. Say so
+        // in plain words instead of leaking a column name.
+        if (effectiveDeal === "swap" && /price/.test(updateError.message)) {
+          throw new Error(
+            "Swap ads need one small database update that hasn't been applied yet — please try again in a few minutes.",
+          );
+        }
+        throw new Error(updateError.message);
+      }
+
+      // 0026 — replace the ad's campus tags (skipped entirely before
+      // RUN-19: tagsEnabled only flips on when they loaded).
+      if (tagsEnabled) {
+        await supabase
+          .from("listing_landmarks")
+          .delete()
+          .eq("listing_id", listingId);
+        if (landmarkIds.length > 0) {
+          await supabase.from("listing_landmarks").insert(
+            landmarkIds.map((landmark_id) => ({
+              listing_id: listingId,
+              landmark_id,
+            })),
+          );
+        }
+      }
 
       // Record fingerprints for the new photos (skip hashes this ad already
       // has a row for — re-added photos keep their original row).
@@ -475,6 +566,49 @@ function EditAdContent() {
       )}
 
       <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
+        {/* 0026 — Sell | Swap (goods only; property is always a sale) */}
+        {!isRealEstate && (
+          <div>
+            <p className="text-sm font-medium">Deal type *</p>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDealType("sale")}
+                aria-pressed={dealType === "sale"}
+                className={`rounded-xl border p-3 text-left transition ${
+                  dealType === "sale"
+                    ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                    : "border-zinc-200 bg-white hover:border-emerald-300"
+                }`}
+              >
+                <span className="block text-sm font-bold text-zinc-900">
+                  🏷️ Sell
+                </span>
+                <span className="mt-0.5 block text-xs text-zinc-500">
+                  Buyers pay your price
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDealType("swap")}
+                aria-pressed={dealType === "swap"}
+                className={`rounded-xl border p-3 text-left transition ${
+                  dealType === "swap"
+                    ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                    : "border-zinc-200 bg-white hover:border-emerald-300"
+                }`}
+              >
+                <span className="block text-sm font-bold text-zinc-900">
+                  🔁 Swap
+                </span>
+                <span className="mt-0.5 block text-xs text-zinc-500">
+                  Trade it — cash on top optional
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <label className="text-sm font-medium">
           Title *
           <input
@@ -490,15 +624,24 @@ function EditAdContent() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
-            Price (₦) *
+            {effectiveDeal === "swap" ? (
+              <>
+                Cash wanted (₦){' '}
+                <span className="font-normal text-zinc-500">— optional</span>
+              </>
+            ) : (
+              <>Price (₦) *</>
+            )}
             <input
               type="number"
-              required
+              required={effectiveDeal === "sale"}
               min={0}
               step="1"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder="0 for free"
+              placeholder={
+                effectiveDeal === "swap" ? "0 or empty = straight swap" : "0 for free"
+              }
               className="field field-lg mt-1"
             />
           </label>
@@ -524,18 +667,39 @@ function EditAdContent() {
         </div>
 
         {needsCondition && (
-          <label className="text-sm font-medium">
-            Condition *
-            <select
-              value={condition}
-              onChange={(e) => setCondition(e.target.value as "" | "new" | "used")}
-              className="field field-lg mt-1"
-            >
-              <option value="">Choose…</option>
-              <option value="new">New</option>
-              <option value="used">Used</option>
-            </select>
-          </label>
+          <div>
+            <p className="text-sm font-medium">Condition *</p>
+            <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+              {CONDITIONS.map((c) => {
+                const on = condition === c.value;
+                return (
+                  <label
+                    key={c.value}
+                    className={`cursor-pointer rounded-xl border p-3 transition focus-within:ring-2 focus-within:ring-emerald-500/40 ${
+                      on
+                        ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                        : "border-zinc-200 bg-white hover:border-emerald-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="condition"
+                      value={c.value}
+                      checked={on}
+                      onChange={() => setCondition(c.value)}
+                      className="sr-only"
+                    />
+                    <span className="block text-sm font-bold text-zinc-900">
+                      {c.label}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-zinc-500">
+                      {c.hint}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {/* Real Estate: property-specific fields (instead of New/Used) */}
@@ -621,6 +785,9 @@ function EditAdContent() {
             />
           </label>
         </div>
+
+        {/* 0026 — campus & landmark tags (renders nothing until RUN-19) */}
+        <LandmarkPicker selected={landmarkIds} onChange={setLandmarkIds} />
 
         <label className="text-sm font-medium">
           Description *

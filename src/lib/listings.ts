@@ -3,15 +3,18 @@ export type Listing = {
   user_id: string;
   title: string;
   description: string;
-  price: number;
+  /** null = pure swap, no cash wanted (0026 — absent-not-null only for swaps). */
+  price: number | null;
   category: string;
   location: string | null;
   image_path: string | null;
   image_paths?: string[] | null;
-  condition?: "new" | "used" | null;
+  condition?: "brand_new" | "foreign_used" | "locally_used" | null;
   property_type?: string | null;
   purpose?: "sale" | "rent" | null;
   bedrooms?: number | null;
+  /** 0026 — "sale" by default; absent until RUN-19 has run. */
+  deal_type?: "sale" | "swap" | null;
   status: string;
   created_at: string;
   featured_until?: string | null;
@@ -20,6 +23,41 @@ export type Listing = {
   views_count?: number | null;
   clicks_count?: number | null;
 };
+
+/** The three conditions sellers pick (0026) — post form, filters, badges. */
+export const CONDITIONS = [
+  { value: "brand_new", label: "Brand New", hint: "Unused, still in the box" },
+  {
+    value: "foreign_used",
+    label: "Foreign Used",
+    hint: "Used abroad — UK used, US used",
+  },
+  {
+    value: "locally_used",
+    label: "Locally Used",
+    hint: "Used here in Nigeria",
+  },
+] as const;
+
+export type ConditionValue = (typeof CONDITIONS)[number]["value"];
+
+/** Display label for a stored condition value (null → null). */
+export function conditionLabel(value?: string | null): string | null {
+  return CONDITIONS.find((c) => c.value === normalizeCondition(value))?.label ?? null;
+}
+
+/**
+ * Legacy pre-RUN-19 rows still carry "new"/"used" — map them to the
+ * values RUN-19 relabels them to, so badges and metadata stay correct
+ * in the minutes between deploy and the SQL being applied.
+ */
+export function normalizeCondition(
+  value?: string | null,
+): ConditionValue | null {
+  if (value === "new") return "brand_new";
+  if (value === "used") return "locally_used";
+  return (value as ConditionValue | null) ?? null;
+}
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
@@ -103,7 +141,9 @@ export function isTop(listing: {
   return !!listing.top_until && new Date(listing.top_until) > new Date();
 }
 
-export function formatPrice(price: number): string {
+export function formatPrice(price: number | null | undefined): string {
+  // null = a pure swap asked for no cash (0026) — nothing to format.
+  if (price == null) return "—";
   // TODO(later): detect visitor country and pick currency automatically
   // (e.g.₦ for Nigeria, £ for UK). For now: Naira.
   return new Intl.NumberFormat("en-NG", {
@@ -111,6 +151,19 @@ export function formatPrice(price: number): string {
     currency: "NGN",
     maximumFractionDigits: 0,
   }).format(price);
+}
+
+/** Compact price line for an ad: "₦750,000", "Swap", "Swap · +₦5,000". */
+export function priceLabel(listing: {
+  price?: number | null;
+  deal_type?: string | null;
+}): string {
+  if (listing.deal_type === "swap") {
+    return listing.price != null && listing.price > 0
+      ? `Swap · +${formatPrice(listing.price)}`
+      : "Swap";
+  }
+  return formatPrice(listing.price);
 }
 
 export function timeAgo(iso: string): string {

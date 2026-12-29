@@ -7,9 +7,9 @@ import { createPortal } from "react-dom";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import {
-  formatPrice,
   listingImages,
   listingImageUrl,
+  priceLabel,
   type Listing,
 } from "@/lib/listings";
 import { POPUP_QUICK_MESSAGES } from "@/lib/quick-messages";
@@ -21,14 +21,34 @@ import { POPUP_QUICK_MESSAGES } from "@/lib/quick-messages";
  * no more empty chats lingering in either inbox). Sending fires the
  * click beacon (0021) on button press and the new-message email
  * (Phase C, key-gated) on success, then navigates to the thread.
+ *
+ * 0026: the sticky mobile bar runs TWO actions side by side — the
+ * primary Chat button and a dark "Make an offer" button whose popup
+ * opens with the offer line pre-filled. `shopperOnly` hides the second
+ * one for guests/owners so those states never render twice.
  */
 export default function ChatButton({
   listing,
   compact = false,
+  label,
+  preset,
+  dark = false,
+  grow = false,
+  shopperOnly = false,
 }: {
   listing: Listing;
   /** Smaller variant used inside the sticky mobile contact bar. */
   compact?: boolean;
+  /** Button text override (e.g. "🤝 Make an offer"). */
+  label?: string;
+  /** Text pre-filled into the composer each time the popup opens. */
+  preset?: string;
+  /** Dark high-contrast variant (the sticky bar's second action). */
+  dark?: boolean;
+  /** Fill the available width (side-by-side sticky buttons). */
+  grow?: boolean;
+  /** Render nothing for guests/owners — only shoppers see this action. */
+  shopperOnly?: boolean;
 }) {
   const { user, session, loading } = useAuth();
   const router = useRouter();
@@ -37,7 +57,7 @@ export default function ChatButton({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pad = compact ? "px-4 py-2.5 text-sm" : "w-full px-5 py-3 text-sm";
+  const pad = `${compact ? "px-4 py-2.5 text-sm" : "w-full px-5 py-3 text-sm"}${grow ? " flex-1 text-center" : ""}`;
 
   // Esc closes the popup (hooks stay above the early returns).
   useEffect(() => {
@@ -52,13 +72,17 @@ export default function ChatButton({
   if (loading) {
     return (
       <div
-        className={`animate-pulse rounded-full bg-zinc-200 ${compact ? "h-10 w-full" : "h-12 w-full"}`}
+        className={`animate-pulse rounded-full bg-zinc-200 ${
+          grow ? "h-10 flex-1" : compact ? "h-10 w-full" : "h-12 w-full"
+        }`}
       />
     );
   }
 
-  // Not signed in → send to signup (keeps the listing as context)
+  // Not signed in → send to signup (keeps the listing as context).
+  // The secondary offer button stays hidden — one signup link is enough.
   if (!user) {
+    if (shopperOnly) return null;
     return (
       <Link
         href="/signup"
@@ -69,8 +93,10 @@ export default function ChatButton({
     );
   }
 
-  // Own listing → no chat with yourself
+  // Own listing → no chat with yourself (the primary button says so;
+  // the secondary action would just repeat it).
   if (user.id === listing.user_id) {
+    if (shopperOnly) return null;
     return (
       <div
         className={`rounded-full border border-zinc-200 bg-zinc-50 text-center font-medium text-zinc-500 ${pad}`}
@@ -92,6 +118,7 @@ export default function ChatButton({
       keepalive: true,
     }).catch(() => {});
     setError(null);
+    setText(preset ?? ""); // "Make an offer" opens with its line ready
     setOpen(true);
   }
 
@@ -163,7 +190,7 @@ export default function ChatButton({
                     Message the seller
                   </p>
                   <p className="mt-0.5 truncate text-xs text-zinc-500">
-                    {listing.title} · {formatPrice(listing.price)}
+                    {listing.title} · {priceLabel(listing)}
                   </p>
                 </div>
                 <button
@@ -229,12 +256,12 @@ export default function ChatButton({
 
   return (
     <>
-      <div className={compact ? "" : "mt-5"}>
+      <div className={grow ? "flex flex-1" : compact ? "" : "mt-5"}>
         <button
           onClick={openPopup}
-          className={`rounded-full bg-emerald-600 font-semibold text-white hover:bg-emerald-700 ${pad}`}
+          className={`rounded-full font-semibold text-white ${dark ? "bg-zinc-900 hover:bg-zinc-800" : "bg-emerald-600 hover:bg-emerald-700"} ${pad}`}
         >
-          💬 Chat with seller
+          {label ?? "💬 Chat with seller"}
         </button>
       </div>
       {popup}

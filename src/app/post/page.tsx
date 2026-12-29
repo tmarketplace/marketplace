@@ -12,8 +12,13 @@ import {
   isPropertyCategory,
   type CatalogCategory,
 } from "@/lib/catalog";
-import { imageHash, watermarkImage } from "@/lib/images";
-import { formatPrice } from "@/lib/listings";
+import { imageHash, toWebp, watermarkImage } from "@/lib/images";
+import {
+  CONDITIONS,
+  conditionLabel,
+  formatPrice,
+  type ConditionValue,
+} from "@/lib/listings";
 import {
   koboToNaira,
   postingState,
@@ -21,6 +26,7 @@ import {
   type PostingState,
 } from "@/lib/payments";
 import PaymentReturn from "@/components/PaymentReturn";
+import LandmarkPicker from "@/components/LandmarkPicker";
 
 const MAX_PHOTOS = 8;
 const MIN_PHOTOS = 2;
@@ -56,39 +62,51 @@ function PreviewCard({
   title,
   price,
   condition,
+  dealType,
   purpose,
   image,
   location,
 }: {
   title: string;
   price: string;
-  condition: "" | "new" | "used";
+  condition: "" | ConditionValue;
+  dealType: "sale" | "swap";
   purpose: "" | "sale" | "rent";
   image: string | null;
   location: string;
 }) {
   const parsed = Number(price);
+  const hasPrice =
+    price.trim() !== "" && Number.isFinite(parsed) && parsed >= 0;
+  // Swap ads lead with the deal, not a naira figure (0026).
   const priceLabel =
-    price.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
-      ? formatPrice(parsed)
-      : "₦0";
+    dealType === "swap"
+      ? hasPrice && parsed > 0
+        ? `Swap · +${formatPrice(parsed)}`
+        : "Swap"
+      : hasPrice
+        ? formatPrice(parsed)
+        : "₦0";
 
   const badgeText =
-    condition === "new"
-      ? "New"
-      : condition === "used"
-        ? "Used"
-        : purpose === "rent"
+    dealType === "swap"
+      ? "Swap"
+      : conditionLabel(condition) ??
+        (purpose === "rent"
           ? "For Rent"
           : purpose === "sale"
             ? "For Sale"
-            : null;
+            : null);
   const badgeClass =
-    condition === "used"
-      ? "bg-zinc-900/80 text-white"
-      : purpose === "rent"
-        ? "bg-amber-500 text-white"
-        : "bg-emerald-600 text-white";
+    condition === "foreign_used"
+      ? "bg-sky-600 text-white"
+      : condition === "locally_used"
+        ? "bg-zinc-900/80 text-white"
+        : condition === "brand_new"
+          ? "bg-emerald-600 text-white"
+          : purpose === "rent"
+            ? "bg-amber-500 text-white"
+            : "bg-emerald-600 text-white";
 
   return (
     <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-md">
@@ -134,7 +152,11 @@ export default function PostPage() {
   const [category, setCategory] = useState<string>(FALLBACK_CATEGORIES[0].name);
   const [state, setState] = useState<string>("");
   const [city, setCity] = useState("");
-  const [condition, setCondition] = useState<"" | "new" | "used">("");
+  const [condition, setCondition] = useState<"" | ConditionValue>("");
+  // 0026 — Sell | Swap toggle (goods only; property is always a sale)
+  // and the campus/landmark tags picked on the location step.
+  const [dealType, setDealType] = useState<"sale" | "swap">("sale");
+  const [landmarkIds, setLandmarkIds] = useState<string[]>([]);
   const [propertyType, setPropertyType] = useState("");
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
@@ -218,6 +240,9 @@ export default function PostPage() {
   const isRealEstate = isPropertyCategory(categories, category);
   const needsBedrooms =
     isRealEstate && propertyType !== "" && propertyType !== "Land";
+  // Property can never be swapped — derived (no effect) so switching
+  // categories mid-wizard never fights a stored toggle value.
+  const effectiveDeal: "sale" | "swap" = isRealEstate ? "sale" : dealType;
 
   // Redirect guests to the login page
   useEffect(() => {
@@ -401,11 +426,23 @@ export default function PostPage() {
       if (title.trim().length < 3) {
         return "Title must be at least 3 characters.";
       }
-      if (price.trim() === "" || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
-        return "Please enter a valid price.";
+      // Sale ads must be priced; swap ads may leave cash empty (0026).
+      if (effectiveDeal === "sale") {
+        if (
+          price.trim() === "" ||
+          !Number.isFinite(parsedPrice) ||
+          parsedPrice < 0
+        ) {
+          return "Please enter a valid price.";
+        }
+      } else if (
+        price.trim() !== "" &&
+        (!Number.isFinite(parsedPrice) || parsedPrice < 0)
+      ) {
+        return "Cash wanted must be 0 or more — leave it empty for a straight swap.";
       }
       if (needsCondition && !condition) {
-        return "Please choose whether the item is new or used.";
+        return "Please choose the condition: Brand New, Foreign Used or Locally Used.";
       }
       if (isRealEstate && !propertyType) {
         return "Please choose the property type (apartment, duplex, land…).";
@@ -517,10 +554,24 @@ export default function PostPage() {
     }
 
     const parsedPrice = Number(price);
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      setError("Please enter a valid price.");
+    // Sale ads must be priced; swap ads may leave cash empty — null in
+    // the row means "straight barter, nothing wanted on top" (0026).
+    if (effectiveDeal === "sale") {
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        setError("Please enter a valid price.");
+        return;
+      }
+    } else if (
+      price.trim() !== "" &&
+      (!Number.isFinite(parsedPrice) || parsedPrice < 0)
+    ) {
+      setError("Cash wanted must be 0 or more — leave it empty for a straight swap.");
       return;
     }
+    const priceValue =
+      effectiveDeal === "swap" && price.trim() === ""
+        ? null
+        : parsedPrice;
     if (title.trim().length < 3) {
       setError("Title must be at least 3 characters.");
       return;
@@ -542,7 +593,7 @@ export default function PostPage() {
       return;
     }
     if (needsCondition && !condition) {
-      setError("Please choose whether the item is new or used.");
+      setError("Please choose the condition: Brand New, Foreign Used or Locally Used.");
       return;
     }
     if (isRealEstate && !propertyType) {
@@ -578,21 +629,28 @@ export default function PostPage() {
 
     setBusy(true);
     try {
-      // Watermark every photo, then upload — first one becomes the cover
+      // Watermark every photo, then compress it for low-data mode (0026):
+      // WebP at ~q0.8 capped to 1600px — ~80% smaller than the phone
+      // JPEG. Falls back to the watermarked JPEG when the browser can't
+      // encode WebP. First photo becomes the cover.
       const paths: string[] = [];
       for (const photo of photos) {
-        let blob: Blob;
+        let watermarked: Blob;
         try {
-          blob = await watermarkImage(photo.file);
+          watermarked = await watermarkImage(photo.file);
         } catch {
           throw new Error(
             `Couldn't process "${photo.file.name}" — please use JPG or PNG photos.`,
           );
         }
-        const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+        const { blob, ext } = await toWebp(watermarked);
+        const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
         const { error: uploadError } = await supabase.storage
           .from("listing-images")
-          .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+          .upload(path, blob, {
+            contentType: ext === "webp" ? "image/webp" : "image/jpeg",
+            upsert: false,
+          });
         if (uploadError) throw new Error(uploadError.message);
         paths.push(path);
       }
@@ -603,7 +661,7 @@ export default function PostPage() {
         user_id: user.id,
         title: title.trim(),
         description: description.trim(),
-        price: parsedPrice,
+        price: priceValue,
         category,
         location,
         image_path: paths[0] ?? null,
@@ -615,6 +673,7 @@ export default function PostPage() {
           ...legacy,
           image_paths: paths.length > 0 ? paths : null,
           condition: needsCondition ? condition : null,
+          deal_type: effectiveDeal,
           property_type: isRealEstate ? propertyType : null,
           purpose: isRealEstate && purpose ? purpose : null,
           bedrooms: needsBedrooms ? Number(bedrooms) : null,
@@ -626,7 +685,7 @@ export default function PostPage() {
       // newer columns don't exist — save with the legacy single-image shape.
       if (
         insertError &&
-        /(image_paths|condition|property_type|purpose|bedrooms)/.test(
+        /(image_paths|condition|property_type|purpose|bedrooms|deal_type)/.test(
           insertError.message,
         )
       ) {
@@ -636,7 +695,26 @@ export default function PostPage() {
           .select("id")
           .single());
       }
-      if (insertError) throw new Error(insertError.message);
+      if (insertError) {
+        // Pure swap before RUN-19: price is still NOT NULL there. Say so
+        // in plain words instead of leaking a column name.
+        if (effectiveDeal === "swap" && /price/.test(insertError.message)) {
+          throw new Error(
+            "Swap ads need one small database update that hasn't been applied yet — please try again in a few minutes.",
+          );
+        }
+        throw new Error(insertError.message);
+      }
+
+      // Campus tags (0026) — silent no-op until RUN-19 has run.
+      if (inserted?.id && landmarkIds.length > 0) {
+        await supabase.from("listing_landmarks").insert(
+          landmarkIds.map((landmark_id) => ({
+            listing_id: inserted?.id,
+            landmark_id,
+          })),
+        );
+      }
 
       // Record photo fingerprints so duplicates can be blocked later.
       // (Silent failure is fine — protection activates once 0006 is run.)
@@ -692,7 +770,12 @@ export default function PostPage() {
 
   function summaryPrice(): string {
     const parsed = Number(price);
-    if (price.trim() === "" || !Number.isFinite(parsed) || parsed < 0) return "—";
+    const hasPrice =
+      price.trim() !== "" && Number.isFinite(parsed) && parsed >= 0;
+    if (effectiveDeal === "swap") {
+      return hasPrice && parsed > 0 ? `Swap · +${formatPrice(parsed)}` : "Swap";
+    }
+    if (!hasPrice) return "—";
     return `${formatPrice(parsed)}${purpose === "rent" ? " /year" : ""}`;
   }
 
@@ -889,6 +972,51 @@ export default function PostPage() {
                   </p>
                 </div>
 
+                {/* 0026 — Sell | Swap (goods only; property is always a sale) */}
+                {!isRealEstate && (
+                  <div>
+                    <p className="text-sm font-semibold text-zinc-800">
+                      Deal type *
+                    </p>
+                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDealType("sale")}
+                        aria-pressed={dealType === "sale"}
+                        className={`rounded-xl border p-3 text-left transition ${
+                          dealType === "sale"
+                            ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                            : "border-zinc-200 bg-white hover:border-emerald-300"
+                        }`}
+                      >
+                        <span className="block text-sm font-bold text-zinc-900">
+                          🏷️ Sell
+                        </span>
+                        <span className="mt-0.5 block text-xs text-zinc-500">
+                          Buyers pay your price
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDealType("swap")}
+                        aria-pressed={dealType === "swap"}
+                        className={`rounded-xl border p-3 text-left transition ${
+                          dealType === "swap"
+                            ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                            : "border-zinc-200 bg-white hover:border-emerald-300"
+                        }`}
+                      >
+                        <span className="block text-sm font-bold text-zinc-900">
+                          🔁 Swap
+                        </span>
+                        <span className="mt-0.5 block text-xs text-zinc-500">
+                          Trade it — cash on top optional
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <label className="text-sm font-semibold text-zinc-800">
                   Title *
                   <input
@@ -904,15 +1032,28 @@ export default function PostPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="text-sm font-semibold text-zinc-800">
-                    Price (₦) *
+                    {effectiveDeal === "swap" ? (
+                      <>
+                        Cash wanted (₦){" "}
+                        <span className="font-normal text-zinc-500">
+                          — optional
+                        </span>
+                      </>
+                    ) : (
+                      <>Price (₦) *</>
+                    )}
                     <input
                       type="number"
-                      required
+                      required={effectiveDeal === "sale"}
                       min={0}
                       step="1"
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
-                      placeholder="0 for free"
+                      placeholder={
+                        effectiveDeal === "swap"
+                          ? "0 or empty = straight swap"
+                          : "0 for free"
+                      }
                       className="field field-lg mt-1.5 font-normal"
                     />
                   </label>
@@ -933,20 +1074,41 @@ export default function PostPage() {
                 </div>
 
                 {needsCondition && (
-                  <label className="text-sm font-semibold text-zinc-800">
-                    Condition *
-                    <select
-                      value={condition}
-                      onChange={(e) =>
-                        setCondition(e.target.value as "" | "new" | "used")
-                      }
-                      className="field field-lg mt-1.5 font-normal"
-                    >
-                      <option value="">Choose…</option>
-                      <option value="new">New</option>
-                      <option value="used">Used</option>
-                    </select>
-                  </label>
+                  <div>
+                    <p className="text-sm font-semibold text-zinc-800">
+                      Condition *
+                    </p>
+                    <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+                      {CONDITIONS.map((c) => {
+                        const on = condition === c.value;
+                        return (
+                          <label
+                            key={c.value}
+                            className={`cursor-pointer rounded-xl border p-3 transition focus-within:ring-2 focus-within:ring-emerald-500/40 ${
+                              on
+                                ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                                : "border-zinc-200 bg-white hover:border-emerald-300"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="condition"
+                              value={c.value}
+                              checked={on}
+                              onChange={() => setCondition(c.value)}
+                              className="sr-only"
+                            />
+                            <span className="block text-sm font-bold text-zinc-900">
+                              {c.label}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-zinc-500">
+                              {c.hint}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
 
                 {/* Real Estate: property-specific fields (instead of New/Used) */}
@@ -1177,6 +1339,13 @@ export default function PostPage() {
                   see your city and state, and you arrange the meeting place
                   with them in chat.
                 </p>
+
+                {/* 0026 — campus & landmark proximity tags (renders nothing
+                    until RUN-19 seeds the landmarks table) */}
+                <LandmarkPicker
+                  selected={landmarkIds}
+                  onChange={setLandmarkIds}
+                />
               </div>
             )}
 
@@ -1234,7 +1403,7 @@ export default function PostPage() {
                       <dd className="mt-0.5 text-sm text-zinc-900">
                         {category}
                         {needsCondition && condition
-                          ? ` · ${condition === "new" ? "New" : "Used"}`
+                          ? ` · ${conditionLabel(condition)}`
                           : ""}
                         {isRealEstate
                           ? [
@@ -1329,6 +1498,7 @@ export default function PostPage() {
                     title={title}
                     price={price}
                     condition={needsCondition ? condition : ""}
+                    dealType={effectiveDeal}
                     purpose={isRealEstate ? purpose : ""}
                     image={previewImage}
                     location={locationPreview}
@@ -1471,6 +1641,7 @@ export default function PostPage() {
                 title={title}
                 price={price}
                 condition={needsCondition ? condition : ""}
+                dealType={effectiveDeal}
                 purpose={isRealEstate ? purpose : ""}
                 image={previewImage}
                 location={locationPreview}

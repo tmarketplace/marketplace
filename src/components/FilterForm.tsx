@@ -23,6 +23,8 @@ type FormQuery = {
   city?: string;
   condition?: string;
   purpose?: string;
+  deal?: string;
+  near?: string;
   sort?: string;
   min?: string;
   max?: string;
@@ -40,11 +42,14 @@ export default function FilterForm({
   categories,
   states,
   cities,
+  landmarks = [],
 }: {
   query: FormQuery;
   categories: CatalogCategory[];
   states: string[];
   cities: CatalogCity[];
+  /** 0026 — campus/landmark list for the "Near …" filter; empty pre-RUN-19. */
+  landmarks?: { id: string; name: string }[];
 }) {
   const {
     category,
@@ -54,6 +59,8 @@ export default function FilterForm({
     city,
     condition,
     purpose,
+    deal,
+    near,
     sort = "newest",
     min,
     max,
@@ -173,12 +180,38 @@ export default function FilterForm({
         )}
       </label>
 
+      {/* 0026 — campus & landmark proximity (renders nothing pre-RUN-19) */}
+      {landmarks.length > 0 && (
+        <label className="text-xs font-medium text-zinc-600">
+          Near a campus / landmark
+          <select name="near" defaultValue={near ?? ""} className="field mt-1">
+            <option value="">Anywhere</option>
+            {landmarks.map((lm) => (
+              <option key={lm.id} value={lm.id}>
+                Near {lm.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       <label className="text-xs font-medium text-zinc-600">
         Condition
         <select name="condition" defaultValue={condition ?? ""} className="field mt-1">
           <option value="">Any</option>
-          <option value="new">New</option>
-          <option value="used">Used</option>
+          <option value="brand_new">Brand New</option>
+          <option value="foreign_used">Foreign Used</option>
+          <option value="locally_used">Locally Used</option>
+        </select>
+      </label>
+
+      {/* 0026 — Sell vs Swap deals */}
+      <label className="text-xs font-medium text-zinc-600">
+        Deal type
+        <select name="deal" defaultValue={deal ?? ""} className="field mt-1">
+          <option value="">Any</option>
+          <option value="sale">For sale</option>
+          <option value="swap">Swap only</option>
         </select>
       </label>
 
