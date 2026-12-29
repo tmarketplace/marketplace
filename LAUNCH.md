@@ -353,7 +353,13 @@ their timestamp is the device clock, not the server's). **3. PWA**
 — `app/manifest.ts` (installable: standalone, scope, 3 icons),
 `viewport.themeColor` #059669, apple-touch icon; icons generated
 to spec (192/512 rounded corners + a full-bleed maskable + 180
-apple — white T on emerald, corner alpha verified). No service
+apple — white T on emerald, corner alpha verified). iOS detail:
+the home-screen icon now launches **fullscreen like an app**
+(`appleWebApp` metadata — title + status bar; Next 16 emits only
+the standard `mobile-web-app-capable`, so the `other` field adds
+Apple's legacy `apple-mobile-web-app-capable` too), and note iOS
+never auto-prompts to install — Share → Add to Home Screen is
+Apple's only route (confirmed working by Tony 28 Dec). No service
 worker on purpose: installs don't need one (Next's PWA guide — a
 manifest over HTTPS is the requirement) and an offline cache would
 fight Netlify's instant deploys. Gate: tsc 0, build green, eslint

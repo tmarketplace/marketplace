@@ -37,6 +37,18 @@ export const metadata: Metadata = {
     card: "summary_large_image",
   },
   robots: { index: true, follow: true },
+  // PWA (0025) on iOS: home-screen launches fullscreen like an app
+  // (no Safari chrome) — without this the icon just opens a tab.
+  // capable emits the standard `mobile-web-app-capable`; iOS has
+  // historically read Apple's legacy name, so emit both.
+  appleWebApp: {
+    capable: true,
+    title: "Tonlists",
+    statusBarStyle: "default",
+  },
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
 };
 
 // PWA (0025): the browser/OS chrome colour when installed — matches
