@@ -53,14 +53,22 @@
 > shared `.btn` pill system with matching loading skeletons. Gate:
 > tsc 0 · build green · eslint 8 · smoke 200s with the new markup
 > verified on the draft (alias updated).
-> **Upload fix (deploy `6b342c50`, commit `138beb8`):** Tony's first
-> photo posts since the WebP step (RUN-19) came out fully transparent —
-> his device decodes images to an empty canvas and the new WebP step
-> compressed that emptiness. `canvasIsBlank()` now samples every canvas
-> (hash → watermark → WebP) and falls back to the original file, so a
-> broken decode can never ship a blank picture; the upload
-> content-type also handles png now. Gates: tsc 0 · build green ·
-> eslint 8; alias verified on the new build.
+> **Upload fix (deploy `6b343c46`, commits `138beb8` + `3ad917f`):**
+> Tony's first photo posts since the WebP step (RUN-19) came out fully
+> transparent — his device decodes images to an empty canvas and the
+> new WebP step compressed that emptiness. `canvasIsBlank()` now
+> samples every canvas (hash → watermark → WebP) and falls back to the
+> original file, so a broken decode can never ship a blank picture;
+> the upload content-type also handles png now. Gates: tsc 0 · build
+> green · eslint 8.
+>
+> **DEPLOY RULE (learned the hard way 29 Dec):** draft deploys MUST
+> run `netlify deploy --alias tonlists-4fix` — a plain `netlify
+> deploy` leaves the alias on the old build (Tony retried on stale
+> code once because of this). Verify aliases by fetching a page whose
+> code actually changed (e.g. `/post` must serve the `image/png`
+> chunk) — comparing the home page is a false green, home chunks are
+> identical across builds.
 > Remaining: Tony's Wave 3 review → final review → ONE `--prod` on
 > 20 Jan. Suite fresh **473/473 across 20 files** (RUN-21 + RUN-22
 > RAN 29 Dec).
