@@ -7,8 +7,8 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-> **Latest (29 Dec): BEAT JIJI plan approved — WAVE 1 + WAVE 2 both on
-> the draft.** Tony approved a 3-wave Jiji-parity push (all before the
+> **Latest (29 Dec): ALL 3 WAVES DONE — Wave 3 polish is on the
+> draft, awaiting Tony's review.** Tony approved a 3-wave Jiji-parity push (all before the
 > 20 Jan promote, riding the same single `--prod`) plus four decisions:
 > optional seller phone, public view counts, restyle the two existing
 > boost tiers (no new VIP tier), full specs/attribute system per
@@ -41,8 +41,21 @@
 > suite **473/473 across 20 files**. Gate for both waves: tsc 0 ·
 > build green · eslint 8 baseline · smoke 200s (market line, views,
 > breadcrumb, price-guide bar confirmed, again after the RUNs).
-> Remaining: Wave 3 polish → final review → ONE `--prod` on 20 Jan.
-> Suite fresh **473/473** (RUN-19 + RUN-20 RAN 29 Dec).
+> **Wave 3 (deploy `6b341f81`, commit `dd39f24`):** the typography/
+> density/colour polish pass — h1 scale unified (extrabold +
+> tracking-tight everywhere, `sm:text-3xl` on saved/following/edit),
+> seller profile name raised to the 2xl page-title tier (its "Active
+> ads" h1 to the text-xl section tier), h2 weight drift fixed
+> (following/seller semibold → bold + tracking-tight;
+> post/detail/pricing gained tracking-tight), section rhythm
+> (my-ads/following sections → mt-8, listings pagination → mt-6), and
+> Save / Follow / "Post your own ad" / edit Save+Cancel moved onto the
+> shared `.btn` pill system with matching loading skeletons. Gate:
+> tsc 0 · build green · eslint 8 · smoke 200s with the new markup
+> verified on the draft (alias updated).
+> Remaining: Tony's Wave 3 review → final review → ONE `--prod` on
+> 20 Jan. Suite fresh **473/473 across 20 files** (RUN-21 + RUN-22
+> RAN 29 Dec).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
