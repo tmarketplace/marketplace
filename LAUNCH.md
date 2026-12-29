@@ -10,10 +10,10 @@
 > **Latest (28 Dec): "Beat Jiji in Yaba" batch** — swap deals · 3-way
 > condition · sticky Chat/Make-an-offer bar · swipe gallery · campus
 > landmarks · WebP uploads. Built, gated (tsc 0 · build green · eslint
-> 8 baseline · targeted regressions green) and on the free draft.
-> **`RUN-THIS-IN-SUPABASE-19.sql` is the one thing Tony must run**
-> (test-nigeria SKIPs until then). Suite baseline 421/421 across 18
-> files — full story in the last dated entry in §0.
+> 8 baseline) and on the free draft; **`RUN-THIS-IN-SUPABASE-19.sql`
+> RAN 28 Dec** (one constraint-ordering fix en route — see the last
+> dated entry) → full suite fresh **442/442 across 19 files**.
+> Remaining: Tony reviews the draft → ONE `--prod` on 20 Jan.
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
@@ -413,19 +413,25 @@ ad detail only (no card N+1), and a "Near &lt;campus&gt;" filter on
 edit (q0.8, max 1600px, `.webp` + `image/webp`, jpeg fallback on
 failure); no backfill of existing ads. Migration
 `0026_swap_condition_landmarks.sql` → **`RUN-THIS-IN-SUPABASE-19.sql`
-delivered, libpg-query OK, NOT YET RUN** — everything stays green
-before it: the deal filter retries without `deal_type`, landmark UI
-renders nothing, null-price swap saves get a friendly "needs one
-small database update" message. Gate: tsc 0, build green, eslint
-**8** baseline (no new setState-in-effect), targeted regressions
-test-moderation **20/20** · test-catalog **23/23** · test-premium
-**92/92** · test-saves **11/11**, new `scripts/test-nigeria.mjs`
-(~20 checks) **SKIPs until RUN-19** → suite **421/421** across 18
-runnable files. Draft (same URL):
-**https://tonlists-4fix--tonlists.netlify.app** — smoke-verified 200
-on every filter combo incl. the pre-RUN-19 degradation paths, gallery
-strip/counter/thumbnails and JSON-LD present. Remaining: Tony runs
-RUN-19 → test-nigeria goes live → review → ONE `--prod` on 20 Jan.
+RAN 28 Dec** ("Success. No rows returned"). v1 died on 23514 — the
+relabel UPDATE ran while the old two-value `listings_condition_check`
+was still in place, so writing `brand_new` was rejected; fixed by
+swapping the constraint FIRST (drop → trigger parked → relabel →
+enable → add 3-value check), the failed batch was verified to have
+rolled back completely (deal_type/landmarks absent, conditions still
+new=3 / used=10 / null=7), libpg-query re-validated both files, and
+the retry ran clean. Gate: tsc 0, build green, eslint **8** baseline
+(no new setState-in-effect). **Full suite fresh after RUN-19:
+442/442 across 19 files** — test-nigeria **21/21** (deal rules,
+3 conditions + legacy value rejected, seed + RLS, tag ownership +
+cascade), test-moderation **20/20** (the relabel re-enabled the
+trigger correctly), test-catalog **23/23**, test-premium **92/92**,
+test-saves **11/11** and every other file green (one transient
+`fetch failed` in test-reviews — re-ran 17/17). Draft (same URL):
+**https://tonlists-4fix--tonlists.netlify.app** — post-RUN-19 smoke
+all 200 (deal/near/condition filters now hit real tables; the
+relabelled ad shows its Brand New badge + JSON-LD NewCondition).
+Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via
