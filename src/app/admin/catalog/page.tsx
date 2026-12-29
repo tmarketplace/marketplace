@@ -16,6 +16,7 @@ import {
 } from "@/components/admin/bits";
 import { can, isMissingFn } from "@/lib/admin";
 import { supabase } from "@/lib/supabase";
+import type { AttributeKind, CategoryAttribute } from "@/lib/attributes";
 
 type CategoryRow = {
   id: string;
@@ -81,6 +82,21 @@ export default function AdminCatalogPage() {
   // Only show this state's cities (207 rows is too many to scroll at once).
   const [cityFilter, setCityFilter] = useState("");
 
+  // Wave 2 — the specs system (RUN-22): fields per category. Loaded
+  // separately from the lists above so a missing table (RUN-22 not run
+  // yet) degrades to a local SetupCard instead of breaking the page.
+  const [attributes, setAttributes] = useState<CategoryAttribute[]>([]);
+  const [attrMissing, setAttrMissing] = useState(false);
+  const [attrFilter, setAttrFilter] = useState("");
+  const [newAttr, setNewAttr] = useState({
+    category: "",
+    name: "",
+    kind: "text" as AttributeKind,
+    options: "",
+    required: false,
+    position: 0,
+  });
+
   const load = useCallback(async () => {
     const [cats, cos, regs, cityRes] = await Promise.all([
       supabase.from("categories").select("*").order("sort_order").order("name"),
@@ -111,6 +127,24 @@ export default function AdminCatalogPage() {
       setNewCity((c) =>
         c.region_id ? c : { ...c, region_id: regionList[0]?.id ?? "" },
       );
+    }
+
+    // Wave 2 — spec fields (RUN-22): a missing table degrades to the
+    // "run this file" card inside the section, not a page error.
+    const attrRes = await supabase
+      .from("category_attributes")
+      .select("*")
+      .order("category")
+      .order("position")
+      .order("name");
+    if (attrRes.error) {
+      setAttrMissing(true);
+    } else {
+      setAttrMissing(false);
+      const attrList = (attrRes.data ?? []) as CategoryAttribute[];
+      setAttributes(attrList);
+      const firstCat = ((cats.data ?? []) as CategoryRow[])[0]?.name ?? "";
+      setNewAttr((a) => (a.category ? a : { ...a, category: firstCat }));
     }
   }, []);
 
@@ -158,6 +192,11 @@ export default function AdminCatalogPage() {
   }
   function updCity(id: string, patch: Partial<CityRow>) {
     setCities((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  }
+  function updAttr(id: string, patch: Partial<CategoryAttribute>) {
+    setAttributes((rows) =>
+      rows.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    );
   }
 
   if (!can(me, "settings.manage")) {
@@ -364,6 +403,309 @@ export default function AdminCatalogPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* ===================== SPEC FIELDS (Wave 2) ===================== */}
+      <section className={`${cardCls} mt-6`}>
+        <h2 className="text-sm font-semibold">
+          Specifications — the fields sellers fill per category
+        </h2>
+        <p className="mt-1 text-xs text-zinc-500">
+          e.g. Phones → Battery / Storage. Sellers see them on the post &amp;
+          edit forms; buyers see them as a table on every ad (and Google sees
+          them too).
+        </p>
+
+        {attrMissing ? (
+          <div className="mt-3">
+            <SetupCard file="RUN-THIS-IN-SUPABASE-22.sql" />
+          </div>
+        ) : (
+          <>
+            {/* Add field */}
+            <div className="mt-3 flex flex-wrap items-end gap-3 border-b border-zinc-100 pb-3">
+              <label className={labelCls}>
+                Category
+                <select
+                  value={newAttr.category}
+                  onChange={(e) =>
+                    setNewAttr({ ...newAttr, category: e.target.value })
+                  }
+                  className={`${inputCls} w-44`}
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={labelCls}>
+                Field name
+                <input
+                  value={newAttr.name}
+                  onChange={(e) =>
+                    setNewAttr({ ...newAttr, name: e.target.value })
+                  }
+                  placeholder="e.g. Battery"
+                  className={`${inputCls} w-44`}
+                />
+              </label>
+              <label className={labelCls}>
+                Type
+                <select
+                  value={newAttr.kind}
+                  onChange={(e) =>
+                    setNewAttr({ ...newAttr, kind: e.target.value as AttributeKind })
+                  }
+                  className={`${inputCls} w-32`}
+                >
+                  <option value="text">Text</option>
+                  <option value="number">Number</option>
+                  <option value="select">List</option>
+                </select>
+              </label>
+              {newAttr.kind === "select" && (
+                <label className={labelCls}>
+                  Options (comma separated)
+                  <input
+                    value={newAttr.options}
+                    onChange={(e) =>
+                      setNewAttr({ ...newAttr, options: e.target.value })
+                    }
+                    placeholder="Good, Fair, Poor"
+                    className={`${inputCls} w-52`}
+                  />
+                </label>
+              )}
+              <label className="flex items-center gap-2 text-sm text-zinc-600">
+                <input
+                  type="checkbox"
+                  checked={newAttr.required}
+                  onChange={(e) =>
+                    setNewAttr({ ...newAttr, required: e.target.checked })
+                  }
+                />
+                Required
+              </label>
+              <GhostButton
+                busy={busy}
+                onClick={() =>
+                  call(
+                    "admin_save_attribute",
+                    {
+                      p_id: null,
+                      p_category: newAttr.category,
+                      p_name: newAttr.name,
+                      p_kind: newAttr.kind,
+                      p_options:
+                        newAttr.kind === "select"
+                          ? newAttr.options
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                          : [],
+                      p_required: newAttr.required,
+                      p_position: newAttr.position,
+                      p_active: true,
+                    },
+                    "Field added.",
+                  ).then((ok) => {
+                    if (ok)
+                      setNewAttr((a) => ({
+                        ...a,
+                        name: "",
+                        options: "",
+                        required: false,
+                      }));
+                  })
+                }
+              >
+                Add field
+              </GhostButton>
+            </div>
+
+            {attributes.length === 0 && (
+              <p className="mt-3 text-sm text-zinc-500">
+                No fields yet — add one and the Specifications table appears on
+                every ad in that category.
+              </p>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <label className={labelCls}>
+                Show only
+                <select
+                  value={attrFilter}
+                  onChange={(e) => setAttrFilter(e.target.value)}
+                  className={`${inputCls} w-44`}
+                >
+                  <option value="">All categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[760px] text-sm">
+                <thead>
+                  <tr>
+                    <th className={thCls}>Category</th>
+                    <th className={thCls}>Name</th>
+                    <th className={thCls}>Type</th>
+                    <th className={thCls}>Options</th>
+                    <th className={thCls}>Req.</th>
+                    <th className={thCls}>Order</th>
+                    <th className={thCls}>Live</th>
+                    <th className={thCls}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attributes
+                    .filter((a) => !attrFilter || a.category === attrFilter)
+                    .map((a) => (
+                      <tr key={a.id} className="border-t border-zinc-100">
+                        <td className="px-2 py-1.5">
+                          <select
+                            value={a.category}
+                            onChange={(e) =>
+                              updAttr(a.id, { category: e.target.value })
+                            }
+                            className={inputCls}
+                          >
+                            {!categories.some((c) => c.name === a.category) && (
+                              <option value={a.category}>{a.category}</option>
+                            )}
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.name}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            value={a.name}
+                            onChange={(e) =>
+                              updAttr(a.id, { name: e.target.value })
+                            }
+                            className={inputCls}
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <select
+                            value={a.kind}
+                            onChange={(e) =>
+                              updAttr(a.id, {
+                                kind: e.target.value as AttributeKind,
+                              })
+                            }
+                            className={inputCls}
+                          >
+                            <option value="text">Text</option>
+                            <option value="number">Number</option>
+                            <option value="select">List</option>
+                          </select>
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            value={(a.options ?? []).join(", ")}
+                            onChange={(e) =>
+                              updAttr(a.id, {
+                                options: e.target.value
+                                  .split(",")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean),
+                              })
+                            }
+                            placeholder={a.kind === "select" ? "a, b, c" : ""}
+                            disabled={a.kind !== "select"}
+                            className={`${inputCls} w-40 disabled:bg-zinc-50`}
+                          />
+                        </td>
+                        <td className="px-2 py-1.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={a.required}
+                            onChange={(e) =>
+                              updAttr(a.id, { required: e.target.checked })
+                            }
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            type="number"
+                            value={a.position}
+                            onChange={(e) =>
+                              updAttr(a.id, {
+                                position: Number(e.target.value),
+                              })
+                            }
+                            className={`${inputCls} w-16`}
+                          />
+                        </td>
+                        <td className="px-2 py-1.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={a.active}
+                            onChange={(e) =>
+                              updAttr(a.id, { active: e.target.checked })
+                            }
+                          />
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                          <GhostButton
+                            busy={busy}
+                            onClick={() =>
+                              call(
+                                "admin_save_attribute",
+                                {
+                                  p_id: a.id,
+                                  p_category: a.category,
+                                  p_name: a.name,
+                                  p_kind: a.kind,
+                                  p_options:
+                                    a.kind === "select" ? (a.options ?? []) : [],
+                                  p_required: a.required,
+                                  p_position: a.position,
+                                  p_active: a.active,
+                                },
+                                "Field saved.",
+                              )
+                            }
+                          >
+                            Save
+                          </GhostButton>{" "}
+                          <DangerButton
+                            busy={busy}
+                            onClick={() => {
+                              if (
+                                !confirm(
+                                  `Delete "${a.name}"? Values saved on ads are removed too.`,
+                                )
+                              )
+                                return;
+                              call(
+                                "admin_delete_attribute",
+                                { p_id: a.id },
+                                "Field deleted.",
+                              );
+                            }}
+                          >
+                            Delete
+                          </DangerButton>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
 
       {/* ===================== COUNTRIES ===================== */}

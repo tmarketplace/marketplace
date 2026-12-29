@@ -308,8 +308,9 @@ async function SellerContent({
 
       {/* 0025 — ratings & reviews (RUN-18): the average, the recent
           reviews, and the form — only a buyer who chatted can write
-          one (ReviewForm checks, RLS enforces). */}
-      <section className="mt-8" aria-label="Reviews">
+          one (ReviewForm checks, RLS enforces). The `id` is the
+          landing spot for the ad page's "N reviews →" link (Wave 2). */}
+      <section id="reviews" className="mt-8 scroll-mt-24" aria-label="Reviews">
         <h2 className="text-lg font-semibold text-zinc-900">
           Reviews
           {hasRating && (

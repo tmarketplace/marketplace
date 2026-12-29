@@ -21,6 +21,12 @@ import {
   type ConditionValue,
   type Listing,
 } from "@/lib/listings";
+import {
+  fetchCategoryAttributes,
+  fetchListingValues,
+  saveListingValues,
+  type CategoryAttribute,
+} from "@/lib/attributes";
 
 const MAX_PHOTOS = 8;
 const MIN_PHOTOS = 2;
@@ -83,6 +89,19 @@ function EditAdContent() {
   const [bedrooms, setBedrooms] = useState("");
   const [description, setDescription] = useState("");
 
+  // Wave 2 — optional contact phone (RUN-21), profile-level: prefilled
+  // from the profile, saved with the ad. Empty = chat-only.
+  const [phone, setPhone] = useState("");
+  const [profilePhone, setProfilePhone] = useState<string | null>(null);
+  // Wave 2 — the specs system (RUN-22): the category's fields, what
+  // the ad already said (loaded once with the listing), and current
+  // edits. null defs = no RUN-22 / no fields yet.
+  const [attrDefs, setAttrDefs] = useState<CategoryAttribute[] | null>(null);
+  const [attrValues, setAttrValues] = useState<Record<string, string>>({});
+  const [originalValues, setOriginalValues] = useState<Record<string, string>>(
+    {},
+  );
+
   // Catalog (categories + states) from the database, with the original
   // hardcoded lists as fallback until migration 0012 has run.
   const [categories, setCategories] = useState<CatalogCategory[]>(
@@ -112,6 +131,27 @@ function EditAdContent() {
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  // Wave 2 — prefill the contact phone from the profile (RUN-21).
+  // Pre-RUN-21 the column doesn't exist and this silently no-ops.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    supabase
+      .from("profiles")
+      .select("phone")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data && typeof data.phone === "string") {
+          setProfilePhone(data.phone);
+          setPhone(data.phone);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   // Load categories + states from the database (RLS only exposes active
   // rows; errors fall back to the hardcoded lists so the form always works).
@@ -151,6 +191,22 @@ function EditAdContent() {
     }
   }, [isRealEstate]);
 
+  // Wave 2 — spec fields follow the category (RUN-22); typed edits
+  // reset on a category switch (they belonged to the old category's
+  // fields). The ad's saved values load separately (originalValues)
+  // and are merged in at render/submit time, so order never matters.
+  useEffect(() => {
+    let cancelled = false;
+    fetchCategoryAttributes(category).then((defs) => {
+      if (cancelled) return;
+      setAttrDefs(defs);
+      setAttrValues({});
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [category]);
+
   // Load the ad (RLS + explicit owner check — you can only edit your own)
   useEffect(() => {
     if (!user || loadedFor.current === listingId) return;
@@ -170,6 +226,11 @@ function EditAdContent() {
         }
         loadedFor.current = listingId;
         setExisting(data);
+        // Wave 2 — the ad's saved spec values (RUN-22); a missing
+        // table just leaves them empty (fetch returns null).
+        fetchListingValues(listingId).then((vals) => {
+          if (!cancelled && vals) setOriginalValues(vals);
+        });
         setTitle(data.title);
         setPrice(data.price == null ? "" : String(data.price));
         setCategory(data.category);
@@ -356,6 +417,26 @@ function EditAdContent() {
       setError("Please choose the number of bedrooms.");
       return;
     }
+    // Wave 2 — required / numeric spec fields (RUN-22).
+    if (attrDefs) {
+      const valueFor = (a: CategoryAttribute) =>
+        (attrValues[a.id] ?? originalValues[a.id] ?? "").trim();
+      const missing = attrDefs.find((a) => a.required && !valueFor(a));
+      if (missing) {
+        setError(`Please fill in "${missing.name}".`);
+        return;
+      }
+      const badNumber = attrDefs.find(
+        (a) =>
+          a.kind === "number" &&
+          valueFor(a) !== "" &&
+          !Number.isFinite(Number(valueFor(a))),
+      );
+      if (badNumber) {
+        setError(`"${badNumber.name}" must be a number.`);
+        return;
+      }
+    }
 
     setBusy(true);
     try {
@@ -431,6 +512,25 @@ function EditAdContent() {
           );
         }
         throw new Error(updateError.message);
+      }
+
+      // Wave 2 — profile phone (RUN-21) + spec values (RUN-22): saved
+      // with the ad. Best effort — neither blocks the save itself, and
+      // pre-RUN the phone update errors into the void (no column yet).
+      const trimmedPhone = phone.trim();
+      if (trimmedPhone !== (profilePhone ?? "")) {
+        await supabase
+          .from("profiles")
+          .update({ phone: trimmedPhone || null })
+          .eq("id", user.id);
+      }
+      if (attrDefs && attrDefs.length > 0) {
+        const finalValues: Record<string, string> = {};
+        for (const a of attrDefs) {
+          const v = (attrValues[a.id] ?? originalValues[a.id] ?? "").trim();
+          if (v) finalValues[a.id] = v;
+        }
+        await saveListingValues(listingId, finalValues);
       }
 
       // Record fingerprints for the new photos (skip hashes this ad already
@@ -721,6 +821,49 @@ function EditAdContent() {
           </div>
         )}
 
+        {/* Wave 2 — the category's spec fields (RUN-22); nothing
+            renders before the admin defines any. */}
+        {attrDefs && attrDefs.length > 0 && (
+          <div className="grid gap-4 rounded-xl border border-sky-200 bg-sky-50/50 p-4 sm:grid-cols-2">
+            <p className="text-sm font-medium text-sky-800 sm:col-span-2">
+              📋 Specifications
+            </p>
+            {attrDefs.map((a) => (
+              <label key={a.id} className="text-sm font-medium">
+                {a.name}
+                {a.required ? " *" : ""}
+                {a.kind === "select" ? (
+                  <select
+                    value={attrValues[a.id] ?? originalValues[a.id] ?? ""}
+                    onChange={(e) =>
+                      setAttrValues((v) => ({ ...v, [a.id]: e.target.value }))
+                    }
+                    className="field field-lg mt-1"
+                  >
+                    <option value="">Choose…</option>
+                    {(a.options ?? []).map((o) => (
+                      <option key={o} value={o}>
+                        {o}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type={a.kind === "number" ? "number" : "text"}
+                    inputMode={a.kind === "number" ? "decimal" : undefined}
+                    value={attrValues[a.id] ?? originalValues[a.id] ?? ""}
+                    onChange={(e) =>
+                      setAttrValues((v) => ({ ...v, [a.id]: e.target.value }))
+                    }
+                    placeholder={a.kind === "number" ? "e.g. 5000" : ""}
+                    className="field field-lg mt-1"
+                  />
+                )}
+              </label>
+            ))}
+          </div>
+        )}
+
         {/* Location: state + city, no zip code */}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
@@ -763,6 +906,24 @@ function EditAdContent() {
             placeholder="Describe your item: condition, reason for selling, anything a buyer should know…"
             className="field field-lg mt-1"
           />
+        </label>
+
+        {/* Wave 2 — optional contact phone (RUN-21): buyers reveal it
+            behind "Show contact" and call back; empty = chat-only. */}
+        <label className="text-sm font-medium">
+          Contact phone (optional)
+          <input
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="0801 234 5678"
+            className="field field-lg mt-1"
+          />
+          <span className="mt-1 block text-xs text-zinc-500">
+            Buyers see it behind a &quot;Show contact&quot; button on your ad —
+            leave empty to stay chat-only.
+          </span>
         </label>
 
         <div>

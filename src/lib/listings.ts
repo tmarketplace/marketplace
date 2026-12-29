@@ -207,3 +207,26 @@ export function memberTenure(createdAt?: string | null): string | null {
     year: "numeric",
   })}`;
 }
+
+/**
+ * Shared price-guide math (Wave 2) — the /listings guide bar and an
+ * ad page's market-price line both use it. null until there's a real
+ * spread: one ad isn't a market.
+ */
+export function computePriceStats(values: number[]): {
+  min: number;
+  max: number;
+  median: number;
+  count: number;
+} | null {
+  const prices = values
+    .filter((n) => Number.isFinite(n) && n >= 0)
+    .sort((a, b) => a - b);
+  if (prices.length < 2) return null;
+  const min = prices[0];
+  const max = prices[prices.length - 1];
+  const mid = Math.floor(prices.length / 2);
+  const median =
+    prices.length % 2 ? prices[mid] : Math.round((prices[mid - 1] + prices[mid]) / 2);
+  return { min, max, median, count: prices.length };
+}

@@ -7,7 +7,7 @@ import {
   loadPublicCatalog,
   type CatalogCategory,
 } from "@/lib/catalog";
-import { formatPrice } from "@/lib/listings";
+import { computePriceStats, formatPrice } from "@/lib/listings";
 import { attachSellers } from "@/lib/sellers";
 import { stateSearchTerm } from "@/lib/locations";
 import BannerSlot from "@/components/BannerSlot";
@@ -443,19 +443,12 @@ async function PriceGuide({ query }: { query: ListingQuery }) {
   if (city) builder = builder.ilike("location", `%${city}%`);
 
   const { data } = await builder;
-  const prices = (data ?? [])
-    .map((r) => Number(r.price))
-    .filter((n) => Number.isFinite(n) && n >= 0)
-    .sort((a, b) => a - b);
+  // Shared with an ad page's market-price line (Wave 2): null until
+  // there's a spread — one price isn't a "guide".
+  const stats = computePriceStats((data ?? []).map((r) => Number(r.price)));
+  if (!stats) return null;
 
-  // One price isn't a "guide" — skip the bar until there's a spread.
-  if (prices.length < 2) return null;
-
-  const min = prices[0];
-  const max = prices[prices.length - 1];
-  const mid = Math.floor(prices.length / 2);
-  const median =
-    prices.length % 2 ? prices[mid] : Math.round((prices[mid - 1] + prices[mid]) / 2);
+  const { min, max, median, count } = stats;
   const span = max - min;
   const medianPos = span === 0 ? 50 : ((median - min) / span) * 100;
 
@@ -478,7 +471,7 @@ async function PriceGuide({ query }: { query: ListingQuery }) {
       <p className="mt-2 text-xs text-zinc-500">
         Median{" "}
         <span className="font-semibold text-zinc-700">{formatPrice(median)}</span>{" "}
-        across {prices.length} ad{prices.length === 1 ? "" : "s"}
+        across {count} ad{count === 1 ? "" : "s"}
         {state ? ` in ${state}` : ""}
         {city ? `, ${city}` : ""}
       </p>

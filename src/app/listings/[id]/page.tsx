@@ -3,18 +3,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
-import { conditionLabel, formatPrice, isFeatured, isTop, listingImages, normalizeCondition, priceLabel, propertySpecs, timeAgo } from "@/lib/listings";
+import { conditionLabel, computePriceStats, formatPrice, isFeatured, isTop, listingImages, memberTenure, normalizeCondition, priceLabel, propertySpecs, timeAgo } from "@/lib/listings";
 import { attachSellers } from "@/lib/sellers";
+import { fetchCategoryAttributes, fetchListingValues, type SpecRow } from "@/lib/attributes";
 import ChatButton from "@/components/ChatButton";
 import ReportButton from "@/components/ReportButton";
 import ImageGallery from "@/components/ImageGallery";
 import FeatureButton from "@/components/FeatureButton";
+import OwnerAdActions from "@/components/OwnerAdActions";
 import PaymentReturn from "@/components/PaymentReturn";
 import ViewTracker from "@/components/ViewTracker";
 import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import ResponseBadge from "@/components/ResponseBadge";
 import RatingBadge from "@/components/RatingBadge";
+import SpecTable from "@/components/SpecTable";
+import ShowContact from "@/components/ShowContact";
 import ListingCard from "@/components/ListingCard";
 
 async function getListing(id: string) {
@@ -102,11 +106,20 @@ async function ListingContent({
 
   // Seller identity for the lightweight seller profile card — profiles are
   // publicly readable, and `verified` is set only by staff (0011_user_admin.sql).
-  const { data: seller } = await supabase
+  // Wave 2 adds `phone` (RUN-21): if the column isn't there yet, retry
+  // without it — the seller card must never break over a missing field.
+  let { data: seller, error: sellerErr } = await supabase
     .from("profiles")
-    .select("full_name, verified, created_at")
+    .select("full_name, verified, created_at, phone")
     .eq("id", listing.user_id)
     .maybeSingle();
+  if (sellerErr && /phone/i.test(sellerErr.message)) {
+    ({ data: seller, error: sellerErr } = await supabase
+      .from("profiles")
+      .select("full_name, verified, created_at")
+      .eq("id", listing.user_id)
+      .maybeSingle());
+  }
 
   const { count: activeListings } = await supabase
     .from("listings")
@@ -139,6 +152,18 @@ async function ListingContent({
     })
     .filter((n): n is string => !!n);
 
+  // Wave 2 — the specs system (RUN-22). Both reads are null-safe:
+  // pre-RUN the tables don't exist and the section simply doesn't
+  // render (and JSON-LD stays clean).
+  const attrDefs = await fetchCategoryAttributes(listing.category);
+  const attrValues = await fetchListingValues(listing.id);
+  const specRows: SpecRow[] =
+    attrDefs && attrValues
+      ? attrDefs
+          .map((a) => ({ label: a.name, value: attrValues[a.id] ?? "" }))
+          .filter((r) => r.value !== "")
+      : [];
+
   const images = listingImages(listing);
   const featured = isFeatured(listing);
   const top = isTop(listing);
@@ -157,12 +182,9 @@ async function ListingContent({
       .slice(0, 2)
       .map((w: string) => w[0]?.toUpperCase() ?? "")
       .join("") || "T";
-  const memberSince = seller?.created_at
-    ? new Date(seller.created_at).toLocaleDateString("en-GB", {
-        month: "short",
-        year: "numeric",
-      })
-    : null;
+  // Wave 2 — tenure in Jiji's phrasing ("Joined Dec 2026", "3 yrs on
+  // Tonlists" once accounts age); null without a seller date.
+  const tenure = memberTenure(seller?.created_at);
   const locationParts =
     listing.location
       ?.split(",")
@@ -170,6 +192,23 @@ async function ListingContent({
       .filter(Boolean) ?? [];
   const stateLabel =
     locationParts.length > 1 ? locationParts[locationParts.length - 1] : null;
+
+  // Wave 2 — market price for this category in this state: the same
+  // math as the /listings price guide (shared computePriceStats).
+  // Swap ads ask for an item, not money — no line for them.
+  let market: ReturnType<typeof computePriceStats> = null;
+  if (!isSwap) {
+    let marketQ = supabase
+      .from("listings")
+      .select("price")
+      .eq("status", "active")
+      .eq("category", listing.category)
+      .neq("id", listing.id)
+      .not("price", "is", null);
+    if (stateLabel) marketQ = marketQ.ilike("location", `%${stateLabel}%`);
+    const { data: marketRows } = await marketQ;
+    market = computePriceStats((marketRows ?? []).map((r) => Number(r.price)));
+  }
 
   const priceBlock = isSwap ? (
     <>
@@ -296,6 +335,21 @@ async function ListingContent({
           <p className="mt-3 text-3xl font-extrabold tracking-tight text-emerald-700 sm:text-4xl">
             {priceBlock}
           </p>
+          {/* Wave 2 — what the market asks in this state (same math
+              as the /listings price guide). */}
+          {market && (
+            <p className="mt-1.5 text-xs text-zinc-500 sm:text-sm">
+              💰 Market price{stateLabel ? ` in ${stateLabel}` : ""}:{" "}
+              <span className="font-semibold text-zinc-700">
+                {formatPrice(market.min)} – {formatPrice(market.max)}
+              </span>{" "}
+              · median{" "}
+              <span className="font-semibold text-zinc-700">
+                {formatPrice(market.median)}
+              </span>{" "}
+              across {market.count} ad{market.count === 1 ? "" : "s"}
+            </p>
+          )}
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-zinc-500">
             {listing.location && (
               <span className="inline-flex items-center gap-1">
@@ -344,13 +398,18 @@ async function ListingContent({
                 )}
               </p>
               <p className="mt-0.5 text-xs text-zinc-500">
-                {memberSince ? `Member since ${memberSince}` : "Tonlists seller"}
+                {tenure ?? "Tonlists seller"}
                 {typeof activeListings === "number" && activeListings > 0
                   ? ` · ${activeListings} active ad${activeListings === 1 ? "" : "s"}`
                   : ""}
               </p>
-              {/* 0025 — ★ average; hidden until RUN-18 + 1 review */}
-              <RatingBadge sellerId={listing.user_id} />
+              {/* 0025 — ★ average, now linking to the reviews on the
+                  profile ("N reviews →", Wave 2); hidden until RUN-18
+                  + 1 review. */}
+              <RatingBadge
+                sellerId={listing.user_id}
+                href={`/seller/${listing.user_id}#reviews`}
+              />
               {/* 0023 — reply-speed badge; hidden until RUN-16 + 3 replies */}
               <ResponseBadge sellerId={listing.user_id} />
             </div>
@@ -362,12 +421,22 @@ async function ListingContent({
             </span>
           </Link>
 
-          {/* Owner-only boost (C1) — renders nothing for everyone else */}
-          <div className="mt-4">
+          {/* Wave 2 — "Show contact": only for sellers who gave a
+              phone (RUN-21); no phone means chat-only as before. */}
+          {seller?.phone && <ShowContact phone={seller.phone} />}
+
+          {/* Owner-only boost (C1) — renders nothing for everyone else.
+              Wave 2 adds the owner's "Mark unavailable" toggle below it. */}
+          <div className="mt-4 space-y-2">
             <FeatureButton
               listingId={listing.id}
               ownerId={listing.user_id}
               featuredUntil={listing.featured_until}
+            />
+            <OwnerAdActions
+              listingId={listing.id}
+              ownerId={listing.user_id}
+              status={listing.status}
             />
           </div>
 
@@ -426,6 +495,16 @@ async function ListingContent({
                 : cond
                   ? "https://schema.org/UsedCondition"
                   : undefined,
+            // Wave 2 — the specs table as search-result rich data
+            // (RUN-22); omitted entirely when the ad has no values.
+            additionalProperty:
+              specRows.length > 0
+                ? specRows.map((r) => ({
+                    "@type": "PropertyValue",
+                    name: r.label,
+                    value: r.value,
+                  }))
+                : undefined,
             // Swap ads ask for an item, not money — no offer to quote (0026).
             offers: isSwap
               ? undefined
@@ -450,17 +529,35 @@ async function ListingContent({
         </p>
       </div>
 
-      {/* 0023 — keep browsers browsing: live ads in the same category */}
-      {similar.length > 0 && (
-        <section className="mt-8" aria-label="Similar ads">
-          <h2 className="text-lg font-bold">Similar ads</h2>
+      {/* Wave 2 — Specifications (RUN-22); renders nothing when the
+          ad has no values. */}
+      <div className="mt-6">
+        <SpecTable rows={specRows} />
+      </div>
+
+      {/* 0023 — keep browsers browsing: live ads in the same category.
+          Wave 2 hangs "Post Ad Like This" off the same header, shown
+          whether or not any similar ads exist. */}
+      <section className="mt-8" aria-label="Similar ads">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {similar.length > 0 && (
+            <h2 className="text-lg font-bold">Similar ads</h2>
+          )}
+          <Link
+            href={`/post?category=${encodeURIComponent(listing.category)}`}
+            className="text-xs font-semibold text-emerald-700 hover:underline"
+          >
+            📋 Post an ad like this →
+          </Link>
+        </div>
+        {similar.length > 0 && (
           <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
             {similar.map((s) => (
               <ListingCard key={s.id} listing={s} />
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* Sticky mobile contact bar — two high-contrast actions (0026):
           price/title above, Chat + Make an offer always visible. */}

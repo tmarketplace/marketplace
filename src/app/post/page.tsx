@@ -20,6 +20,11 @@ import {
   type ConditionValue,
 } from "@/lib/listings";
 import {
+  fetchCategoryAttributes,
+  saveListingValues,
+  type CategoryAttribute,
+} from "@/lib/attributes";
+import {
   koboToNaira,
   postingState,
   startCheckout,
@@ -259,6 +264,15 @@ export default function PostPage() {
   // isn't in the seed list — so the free-text box is shown instead.
   const [cityOther, setCityOther] = useState(false);
 
+  // Wave 2 — optional contact phone (RUN-21), profile-level: prefilled
+  // from the profile, saved with the publish. Empty = chat-only.
+  const [phone, setPhone] = useState("");
+  const [profilePhone, setProfilePhone] = useState<string | null>(null);
+  // Wave 2 — the specs system (RUN-22): the chosen category's fields
+  // and what the seller typed. null defs = no RUN-22 / no fields yet.
+  const [attrDefs, setAttrDefs] = useState<CategoryAttribute[] | null>(null);
+  const [attrValues, setAttrValues] = useState<Record<string, string>>({});
+
   const stateTouched = useRef(false); // user picked a state manually
   const geoTried = useRef(false);
   const statesRef = useRef<string[]>(FALLBACK_STATES);
@@ -275,6 +289,27 @@ export default function PostPage() {
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  // Wave 2 — prefill the contact phone from the profile (RUN-21).
+  // Pre-RUN-21 the column doesn't exist and this silently no-ops.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    supabase
+      .from("profiles")
+      .select("phone")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data && typeof data.phone === "string") {
+          setProfilePhone(data.phone);
+          setPhone(data.phone);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   // Load categories + states from the database (RLS only exposes active
   // rows; errors fall back to the hardcoded lists so the form always works).
@@ -293,6 +328,12 @@ export default function PostPage() {
         setCategory((prev) =>
           list.some((c) => c.name === prev) ? prev : list[0].name,
         );
+        // Wave 2 — "Post an ad like this" (/post?category=X) preselects
+        // the category; an unknown name keeps the default like above.
+        const wanted = new URLSearchParams(window.location.search).get(
+          "category",
+        );
+        if (wanted && list.some((c) => c.name === wanted)) setCategory(wanted);
       }
       if (!regs.error && regs.data && regs.data.length > 0) {
         const list = regs.data.filter((r) => r.active).map((r) => r.name);
@@ -328,6 +369,21 @@ export default function PostPage() {
       setBedrooms("");
     }
   }, [isRealEstate]);
+
+  // Wave 2 — spec fields follow the chosen category (RUN-22), and the
+  // typed values reset with them — they belong to the old category's
+  // fields. Pre-RUN-22 the fetch returns null and nothing renders.
+  useEffect(() => {
+    let cancelled = false;
+    fetchCategoryAttributes(category).then((defs) => {
+      if (cancelled) return;
+      setAttrDefs(defs);
+      setAttrValues({});
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [category]);
 
   // Detect the visitor's state from their device location (instead of a
   // hardcoded default). Falls back gracefully when permission is refused.
@@ -482,6 +538,21 @@ export default function PostPage() {
       }
       if (!description.trim()) {
         return "Please add a description.";
+      }
+      // Wave 2 — required / numeric spec fields (RUN-22) join the
+      // other step-0 requirements.
+      if (attrDefs) {
+        const missing = attrDefs.find(
+          (a) => a.required && !(attrValues[a.id] ?? "").trim(),
+        );
+        if (missing) return `Please fill in "${missing.name}".`;
+        const badNumber = attrDefs.find(
+          (a) =>
+            a.kind === "number" &&
+            (attrValues[a.id] ?? "").trim() !== "" &&
+            !Number.isFinite(Number(attrValues[a.id])),
+        );
+        if (badNumber) return `"${badNumber.name}" must be a number.`;
       }
       return null;
     }
@@ -744,6 +815,25 @@ export default function PostPage() {
             hash: p.hash,
           })),
         );
+      }
+
+      // Wave 2 — profile phone (RUN-21): saved with the publish so the
+      // "Show contact" reveal has something to show. Best effort — a
+      // failure here never blocks the ad itself. Pre-RUN-21 the update
+      // simply errors into the void (no phone column yet).
+      const trimmedPhone = phone.trim();
+      if (trimmedPhone !== (profilePhone ?? "")) {
+        await supabase
+          .from("profiles")
+          .update({ phone: trimmedPhone || null })
+          .eq("id", user.id);
+      }
+
+      // Wave 2 — the ad's spec values (RUN-22): straight after the
+      // insert, while the owner-only RLS still sees us as the owner.
+      // Best effort too — an ad without specs is still a good ad.
+      if (inserted?.id && attrDefs && attrDefs.length > 0) {
+        await saveListingValues(inserted.id, attrValues);
       }
 
       // Promo pick (step 4): with "⭐ Feature this ad" chosen, run its
@@ -1183,6 +1273,60 @@ export default function PostPage() {
                   </div>
                 )}
 
+                {/* Wave 2 — the category's spec fields (RUN-22);
+                    nothing renders before the admin defines any. */}
+                {attrDefs && attrDefs.length > 0 && (
+                  <div className="grid gap-4 rounded-2xl border border-sky-200 bg-sky-50/50 p-4 sm:grid-cols-2">
+                    <p className="text-xs font-bold uppercase tracking-wide text-sky-700 sm:col-span-2">
+                      📋 Specifications
+                    </p>
+                    {attrDefs.map((a) => (
+                      <label
+                        key={a.id}
+                        className="text-sm font-semibold text-zinc-800"
+                      >
+                        {a.name}
+                        {a.required ? " *" : ""}
+                        {a.kind === "select" ? (
+                          <select
+                            value={attrValues[a.id] ?? ""}
+                            onChange={(e) =>
+                              setAttrValues((v) => ({
+                                ...v,
+                                [a.id]: e.target.value,
+                              }))
+                            }
+                            className="field field-lg mt-1.5 font-normal"
+                          >
+                            <option value="">Choose…</option>
+                            {(a.options ?? []).map((o) => (
+                              <option key={o} value={o}>
+                                {o}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type={a.kind === "number" ? "number" : "text"}
+                            inputMode={a.kind === "number" ? "decimal" : undefined}
+                            value={attrValues[a.id] ?? ""}
+                            onChange={(e) =>
+                              setAttrValues((v) => ({
+                                ...v,
+                                [a.id]: e.target.value,
+                              }))
+                            }
+                            placeholder={
+                              a.kind === "number" ? "e.g. 5000" : ""
+                            }
+                            className="field field-lg mt-1.5 font-normal"
+                          />
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
+
                 <label className="text-sm font-semibold text-zinc-800">
                   Description *
                   <textarea
@@ -1193,6 +1337,25 @@ export default function PostPage() {
                     placeholder="Describe your item: condition, reason for selling, anything a buyer should know…"
                     className="field field-lg mt-1.5 font-normal"
                   />
+                </label>
+
+                {/* Wave 2 — optional contact phone (RUN-21): buyers
+                    reveal it behind "Show contact" and call back; leave
+                    empty to stay chat-only. */}
+                <label className="text-sm font-semibold text-zinc-800">
+                  Contact phone (optional)
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="0801 234 5678"
+                    className="field field-lg mt-1.5 font-normal"
+                  />
+                  <span className="mt-1 text-xs font-normal text-zinc-500">
+                    Buyers see it behind a &quot;Show contact&quot; button on
+                    your ad — leave empty to stay chat-only.
+                  </span>
                 </label>
               </div>
             )}

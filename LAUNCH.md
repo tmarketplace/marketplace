@@ -7,29 +7,45 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-> **Latest (29 Dec): BEAT JIJI plan approved and WAVE 1 shipped to the
-> draft.** Tony approved a 3-wave Jiji-parity push (all before the 20
-> Jan promote, riding the same single `--prod`) plus four decisions:
+> **Latest (29 Dec): BEAT JIJI plan approved — WAVE 1 + WAVE 2 both on
+> the draft.** Tony approved a 3-wave Jiji-parity push (all before the
+> 20 Jan promote, riding the same single `--prod`) plus four decisions:
 > optional seller phone, public view counts, restyle the two existing
 > boost tiers (no new VIP tier), full specs/attribute system per
-> category. **Wave 1 (deploy `6b33f52b`, on
-> https://tonlists-4fix--tonlists.netlify.app):** cards lost the
-> floating condition badge (condition/For Rent now sits beside the
-> location on the meta line), got a 2-line description snippet, the
-> Jiji-style trust line (`✓ Verified · Joined Dec 2026` / `N yrs on
-> Tonlists` — new `attachSellers()` helper in `src/lib/sellers.ts`,
-> wired into all 6 card feeds since `listings.user_id` has no FK to
-> `profiles`), restyled boost badges (Featured = gold ◆ gradient, Top =
-> distinct black ▲ — cards + detail, and the detail page gained the Top
-> badge it was missing), a `Home › Category › title` breadcrumb, and a
+> category. **Wave 1 (deploy `6b33f52b`):** cards lost the floating
+> condition badge (condition/For Rent now sits beside the location on
+> the meta line), got a 2-line description snippet, the Jiji-style
+> trust line (`✓ Verified · Joined Dec 2026` / `N yrs on Tonlists` —
+> new `attachSellers()` helper in `src/lib/sellers.ts`, wired into all
+> 6 card feeds since `listings.user_id` has no FK to `profiles`),
+> restyled boost badges (Featured = gold ◆ gradient, Top = distinct
+> black ▲ — cards + detail, and the detail page gained the Top badge
+> it was missing), a `Home › Category › title` breadcrumb, and a
 > public **N views** count on ad pages (plain `listings.views_count`,
-> no SQL needed). Gate: tsc 0 · build green · eslint 8 baseline; smoke
-> 200s everywhere, trust lines/breadcrumb/views confirmed. **No RUN
-> needed for Wave 1.** Remaining: Wave 2 (market price range, specs
-> system → RUN-22, Show contact → RUN-21 phone, seller block, Post Ad
-> Like This, Mark unavailable) → Wave 3 polish → Tony's final review →
-> ONE `--prod` on 20 Jan. Suite fresh **446/446 across 19 files**
-> (RUN-19 + RUN-20 RAN 29 Dec).
+> no SQL needed). **Wave 2 (deploy `6b340848`, same draft):**
+> market-price line under the price on every ad ("Market price in
+> Lagos: ₦80,000 – ₦750,000 · median ₦250,000 across 3 ads" — shared
+> `computePriceStats` with the /listings guide), the **full specs
+> system → RUN-22** (2 tables + RLS + `admin_save/delete_attribute`
+> RPCs; Admin > Categories & locations > Attributes; dynamic fields on
+> the post + edit forms with required/number validation; ad-page
+> Specifications table with Show more; JSON-LD `additionalProperty`),
+> **Show contact → RUN-21** (`profiles.phone` — reveal + `tel:`
+> call-back on the ad page, phone field on the post + edit forms,
+> chat-only without it), seller block "N reviews →" linking to
+> `#reviews` on the profile + member tenure, "📋 Post an ad like this →"
+> (`/post?category=` prefill), and the owner-only "Mark unavailable"
+> toggle on the ad page (reuses the sold state — every filter/banner
+> already understands it). **RUN-21 + RUN-22 are delivered and waiting
+> for Tony to run** — everything degrades gracefully until then (site
+> fully works; spec fields and the phone simply don't exist yet) and
+> the new `scripts/test-attributes.mjs` (27 checks) SKIPs until both
+> have run. Gate for both waves: tsc 0 · build green · eslint 8
+> baseline · smoke 200s (market line, views, breadcrumb, price-guide
+> bar confirmed; Show contact + Specifications correctly absent
+> pre-RUN). Remaining: Tony runs RUN-21 + RUN-22 → test-attributes
+> 27/27 → Wave 3 polish → final review → ONE `--prod` on 20 Jan.
+> Suite fresh **446/446 across 19 files** (RUN-19 + RUN-20 RAN 29 Dec).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
