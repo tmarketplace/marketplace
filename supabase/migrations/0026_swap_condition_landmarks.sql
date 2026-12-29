@@ -46,6 +46,14 @@ alter table public.listings
 -- ============================================================
 -- 2. CONDITION — brand new / foreign used / locally used
 -- ============================================================
+-- Swap the constraint FIRST. The relabel below writes 'brand_new' /
+-- 'locally_used', which the OLD two-value check rejects (RUN-19 v1
+-- ran the relabel first and died on 23514). Dropping first leaves
+-- condition briefly unchecked inside this transaction; the new check
+-- goes on after the relabel and validates the already-migrated rows.
+alter table public.listings
+  drop constraint if exists listings_condition_check;
+
 -- Relabel the old two-value world. moderate_listing() treats a
 -- changed condition as an edit of a live ad (-> pending) and
 -- would even resubmit rejected ads — park it for the UPDATEs.
@@ -56,8 +64,6 @@ update public.listings set condition = 'locally_used' where condition = 'used';
 
 alter table public.listings enable trigger moderate_listing_on_write;
 
-alter table public.listings
-  drop constraint if exists listings_condition_check;
 alter table public.listings
   add constraint listings_condition_check
   check (condition is null or condition in ('brand_new', 'foreign_used', 'locally_used'));
