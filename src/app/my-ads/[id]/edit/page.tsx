@@ -21,7 +21,6 @@ import {
   type ConditionValue,
   type Listing,
 } from "@/lib/listings";
-import LandmarkPicker from "@/components/LandmarkPicker";
 
 const MAX_PHOTOS = 8;
 const MIN_PHOTOS = 2;
@@ -77,11 +76,8 @@ function EditAdContent() {
   const [state, setState] = useState("");
   const [city, setCity] = useState("");
   const [condition, setCondition] = useState<"" | ConditionValue>("");
-  // 0026 — Sell | Swap (goods only) + campus/landmark tags. tagsEnabled
-  // flips on once the listing's tags load, i.e. RUN-19 has run.
+  // 0026 — Sell | Swap toggle (goods only; property is always a sale).
   const [dealType, setDealType] = useState<"sale" | "swap">("sale");
-  const [landmarkIds, setLandmarkIds] = useState<string[]>([]);
-  const [tagsEnabled, setTagsEnabled] = useState(false);
   const [propertyType, setPropertyType] = useState("");
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
@@ -203,18 +199,6 @@ function EditAdContent() {
         setOriginalPaths(paths);
         setKeptPaths(paths);
         setStatus("ready");
-      });
-
-    // 0026 — the ad's campus tags; a missing table (pre-RUN-19) keeps
-    // tagsEnabled false so the save path skips them entirely.
-    supabase
-      .from("listing_landmarks")
-      .select("landmark_id")
-      .eq("listing_id", listingId)
-      .then(({ data, error }) => {
-        if (cancelled || error || !data) return;
-        setTagsEnabled(true);
-        setLandmarkIds(data.map((r) => r.landmark_id));
       });
 
     return () => {
@@ -447,23 +431,6 @@ function EditAdContent() {
           );
         }
         throw new Error(updateError.message);
-      }
-
-      // 0026 — replace the ad's campus tags (skipped entirely before
-      // RUN-19: tagsEnabled only flips on when they loaded).
-      if (tagsEnabled) {
-        await supabase
-          .from("listing_landmarks")
-          .delete()
-          .eq("listing_id", listingId);
-        if (landmarkIds.length > 0) {
-          await supabase.from("listing_landmarks").insert(
-            landmarkIds.map((landmark_id) => ({
-              listing_id: listingId,
-              landmark_id,
-            })),
-          );
-        }
       }
 
       // Record fingerprints for the new photos (skip hashes this ad already
@@ -785,9 +752,6 @@ function EditAdContent() {
             />
           </label>
         </div>
-
-        {/* 0026 — campus & landmark tags (renders nothing until RUN-19) */}
-        <LandmarkPicker selected={landmarkIds} onChange={setLandmarkIds} />
 
         <label className="text-sm font-medium">
           Description *

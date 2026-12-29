@@ -116,6 +116,23 @@ check(
   lagosCities.length >= 5,
   `got ${lagosCities.length}`,
 );
+// RUN-20 (Tony, 28 Dec): the two he named + the completion batch.
+// SKIPs until RUN-THIS-IN-SUPABASE-20.sql has run.
+const lagosNames = new Set(lagosCities.map((c) => c.name));
+if (lagosNames.has("Bariga")) {
+  check(
+    "Somolu + Shomolu sit alongside Bariga (RUN-20)",
+    lagosNames.has("Somolu") && lagosNames.has("Shomolu"),
+    JSON.stringify([...lagosNames].filter((n) => /somolu|bariga/i.test(n))),
+  );
+  check(
+    "Lagos list is complete (>= 30 areas)",
+    lagosCities.length >= 30,
+    `got ${lagosCities.length}`,
+  );
+} else {
+  console.log("  SKIP  RUN-20 Lagos completion checks (run RUN-THIS-IN-SUPABASE-20.sql)");
+}
 check(
   "every city points at a real region",
   cities.length > 0 && cities.every((c) => regionIds.has(c.region_id)),

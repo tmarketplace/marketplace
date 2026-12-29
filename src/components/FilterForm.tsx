@@ -24,7 +24,6 @@ type FormQuery = {
   condition?: string;
   purpose?: string;
   deal?: string;
-  near?: string;
   sort?: string;
   min?: string;
   max?: string;
@@ -42,14 +41,11 @@ export default function FilterForm({
   categories,
   states,
   cities,
-  landmarks = [],
 }: {
   query: FormQuery;
   categories: CatalogCategory[];
   states: string[];
   cities: CatalogCity[];
-  /** 0026 — campus/landmark list for the "Near …" filter; empty pre-RUN-19. */
-  landmarks?: { id: string; name: string }[];
 }) {
   const {
     category,
@@ -60,7 +56,6 @@ export default function FilterForm({
     condition,
     purpose,
     deal,
-    near,
     sort = "newest",
     min,
     max,
@@ -179,21 +174,6 @@ export default function FilterForm({
           </button>
         )}
       </label>
-
-      {/* 0026 — campus & landmark proximity (renders nothing pre-RUN-19) */}
-      {landmarks.length > 0 && (
-        <label className="text-xs font-medium text-zinc-600">
-          Near a campus / landmark
-          <select name="near" defaultValue={near ?? ""} className="field mt-1">
-            <option value="">Anywhere</option>
-            {landmarks.map((lm) => (
-              <option key={lm.id} value={lm.id}>
-                Near {lm.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
 
       <label className="text-xs font-medium text-zinc-600">
         Condition

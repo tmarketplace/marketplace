@@ -31,8 +31,6 @@ export type ListingQuery = {
   purpose?: string;
   /** 0026 — "swap" | "sale": the Swap-only / For-sale deal filter. */
   deal?: string;
-  /** 0026 — landmark id: the "Near <campus>" proximity filter. */
-  near?: string;
   sort?: string;
   min?: string;
   max?: string;
@@ -59,7 +57,6 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   if (m.condition) params.set("condition", String(m.condition));
   if (m.purpose) params.set("purpose", String(m.purpose));
   if (m.deal) params.set("deal", String(m.deal));
-  if (m.near) params.set("near", String(m.near));
   if (m.sort && m.sort !== "newest") params.set("sort", String(m.sort));
   if (m.min) params.set("min", String(m.min));
   if (m.max) params.set("max", String(m.max));
@@ -98,13 +95,7 @@ function FilterChips({
   );
 }
 
-function ActiveFilters({
-  query,
-  landmarks,
-}: {
-  query: ListingQuery;
-  landmarks: { id: string; name: string }[];
-}) {
+function ActiveFilters({ query }: { query: ListingQuery }) {
   const {
     q,
     category,
@@ -114,7 +105,6 @@ function ActiveFilters({
     condition,
     purpose,
     deal,
-    near,
     sort,
     min,
     max,
@@ -158,14 +148,6 @@ function ActiveFilters({
     chips.push({ key: "deal", label: "Swap only", clear: { deal: undefined } });
   if (deal === "sale")
     chips.push({ key: "deal", label: "For sale", clear: { deal: undefined } });
-  if (near) {
-    const lm = landmarks.find((l) => l.id === near);
-    chips.push({
-      key: "near",
-      label: lm ? `Near ${lm.name}` : "Near a landmark",
-      clear: { near: undefined },
-    });
-  }
   if (min && !Number.isNaN(Number(min)))
     chips.push({
       key: "min",
@@ -226,42 +208,77 @@ async function Results({
     condition,
     purpose,
     deal,
-    near,
     sort,
     min,
     max,
     page = 1,
   } = query;
 
-  // 0026 — "Near <campus>": resolve the landmark to tagged ad ids first.
-  // Two small queries instead of a join; a missing table (pre-RUN-19)
-  // leaves nearIds null, which quietly drops the filter instead of
-  // failing the page.
-  let nearIds: string[] | null = null;
-  if (near) {
-    const { data: tagRows, error: tagErr } = await supabase
-      .from("listing_landmarks")
-      .select("listing_id")
-      .eq("landmark_id", near);
-    if (!tagErr) nearIds = (tagRows ?? []).map((r) => r.listing_id);
+  // Search-bar area intelligence: "near unilag" (or just "unilag" /
+  // "yaba") surfaces posts related to, or close to, the area. The
+  // query's words match landmark names/hints, the hint's area segments
+  // ("Akoka", "Yaba" …) widen the location match, and any tagged ads
+  // join in. Only runs when q is set; a missing landmarks table just
+  // skips the branch (and the plain title/description match still works).
+  const extraClauses: string[] = [];
+  if (q) {
+    const STOP = new Set([
+      "the", "for", "near", "around", "close", "into", "from", "with",
+      "that", "this", "over", "under",
+    ]);
+    const tokens = q
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 3 && !STOP.has(t));
+
+    if (tokens.length > 0) {
+      const { data: lmHits } = await supabase
+        .from("landmarks")
+        .select("id, name, hint")
+        .eq("active", true)
+        .or(tokens.map((t) => `name.ilike.%${t}%,hint.ilike.%${t}%`).join(","))
+        .limit(10);
+
+      if (lmHits && lmHits.length > 0) {
+        for (const lm of lmHits) {
+          for (const seg of lm.hint ? lm.hint.split("—") : []) {
+            const word = seg.trim();
+            if (word) extraClauses.push(`location.ilike."%${word}%"`);
+          }
+        }
+        const { data: tagged } = await supabase
+          .from("listing_landmarks")
+          .select("listing_id")
+          .in("landmark_id", lmHits.map((l) => l.id));
+        const ids = [...new Set((tagged ?? []).map((t) => t.listing_id))];
+        if (ids.length > 0) extraClauses.push(`id.in.(${ids.join(",")})`);
+      }
+    }
   }
 
   // Built up to three times: the live-boost ordering only exists once
   // RUN-9 (0016, featured) and RUN-11 (0018, top ad) have run — a missing
   // ranking function drops one level instead of failing the page.
   async function runQuery(ranks: number, withDeal: boolean) {
-    // Nothing tagged at that landmark → no matches, no query needed.
-    if (nearIds && nearIds.length === 0) {
-      return { data: [], error: null, count: 0 };
-    }
-
     let builder = supabase
       .from("listings")
       .select("*", { count: "exact" })
       .eq("status", "active");
 
     if (category) builder = builder.eq("category", category);
-    if (q) builder = builder.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
+    if (q) {
+      // Title/description AND the location itself — typing "yaba" finds
+      // ads in Yaba even when the words aren't in the title — plus the
+      // landmark area words resolved above.
+      builder = builder.or(
+        [
+          `title.ilike.%${q}%`,
+          `description.ilike.%${q}%`,
+          `location.ilike."%${q}%"`,
+          ...extraClauses,
+        ].join(","),
+      );
+    }
     if (location) builder = builder.ilike("location", `%${location}%`);
     // Region names may carry a parenthetical the location text doesn't
     // ("FCT (Abuja)" vs "Abuja, FCT") — match on the base name.
@@ -288,7 +305,6 @@ async function Results({
     if (withDeal && (deal === "swap" || deal === "sale")) {
       builder = builder.eq("deal_type", deal);
     }
-    if (nearIds) builder = builder.in("id", nearIds);
     if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
     if (max && !Number.isNaN(Number(max))) builder = builder.lte("price", Number(max));
 
@@ -490,13 +506,11 @@ function ResultsFallback() {
 function SearchHeader({
   query,
   categories,
-  landmarks,
 }: {
   query: ListingQuery;
   categories: CatalogCategory[];
-  landmarks: { id: string; name: string }[];
 }) {
-  const { category, q, location, state, city, condition, purpose, deal, near, sort = "newest", min, max } = query;
+  const { category, q, location, state, city, condition, purpose, deal, sort = "newest", min, max } = query;
 
   return (
     <>
@@ -541,7 +555,6 @@ function SearchHeader({
         {condition && <input type="hidden" name="condition" value={condition} />}
         {purpose && <input type="hidden" name="purpose" value={purpose} />}
         {deal && <input type="hidden" name="deal" value={deal} />}
-        {near && <input type="hidden" name="near" value={near} />}
         {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
         {min && <input type="hidden" name="min" value={min} />}
         {max && <input type="hidden" name="max" value={max} />}
@@ -551,7 +564,7 @@ function SearchHeader({
       </form>
 
       <FilterChips query={query} categories={categories} />
-      <ActiveFilters query={query} landmarks={landmarks} />
+      <ActiveFilters query={query} />
     </>
   );
 }
@@ -592,7 +605,6 @@ async function ListingsShell({
     condition: first(params.condition),
     purpose: first(params.purpose),
     deal: first(params.deal),
-    near: first(params.near),
     sort: first(params.sort),
     min: first(params.min),
     max: first(params.max),
@@ -601,33 +613,17 @@ async function ListingsShell({
 
   const { categories, states, cities } = await loadPublicCatalog();
 
-  // 0026 — campus & landmark list for the "Near …" filter; an error
-  // (table not seeded yet, pre-RUN-19) just renders no select.
-  const { data: landmarkRows } = await supabase
-    .from("landmarks")
-    .select("id, name")
-    .eq("active", true)
-    .order("sort_order")
-    .order("name");
-  const landmarks = landmarkRows ?? [];
-
   return (
     <div className="grid gap-6 md:grid-cols-[250px_minmax(0,1fr)]">
       {/* Desktop filter sidebar */}
       <aside className="hidden md:block">
         <div className="card sticky top-20 p-4">
-          <FilterForm
-            query={query}
-            categories={categories}
-            states={states}
-            cities={cities}
-            landmarks={landmarks}
-          />
+          <FilterForm query={query} categories={categories} states={states} cities={cities} />
         </div>
       </aside>
 
       <div className="min-w-0">
-        <SearchHeader query={query} categories={categories} landmarks={landmarks} />
+        <SearchHeader query={query} categories={categories} />
 
         {/* Mobile filter sheet (collapsible) */}
         <details className="group mt-4 md:hidden">
@@ -635,13 +631,7 @@ async function ListingsShell({
             ⚙️ Filters &amp; sort
           </summary>
           <div className="card mt-2 p-4">
-            <FilterForm
-              query={query}
-              categories={categories}
-              states={states}
-              cities={cities}
-              landmarks={landmarks}
-            />
+            <FilterForm query={query} categories={categories} states={states} cities={cities} />
           </div>
         </details>
 

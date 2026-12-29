@@ -7,13 +7,15 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-> **Latest (28 Dec): "Beat Jiji in Yaba" batch** — swap deals · 3-way
-> condition · sticky Chat/Make-an-offer bar · swipe gallery · campus
-> landmarks · WebP uploads. Built, gated (tsc 0 · build green · eslint
-> 8 baseline) and on the free draft; **`RUN-THIS-IN-SUPABASE-19.sql`
-> RAN 28 Dec** (one constraint-ordering fix en route — see the last
-> dated entry) → full suite fresh **442/442 across 19 files**.
-> Remaining: Tony reviews the draft → ONE `--prod` on 20 Jan.
+> **Latest (28 Dec): review round on the Yaba batch** — Tony: the
+> "Near a campus / landmark" prompts (post form + filter) were not
+> what he asked for → **both removed**; the search bar now does the
+> work (`q=near unilag` resolves the landmark → its area words widen
+> the location match; plain keywords match location too) and the
+> cities list was completed for Lagos (Somolu, Bariga + 21 more → 37).
+> **`RUN-THIS-IN-SUPABASE-20.sql` is the one thing to run next**
+> (test-cities SKIPs its 2 new checks until then). Draft updated —
+> Remaining: RUN-20 → Tony's review → ONE `--prod` on 20 Jan.
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
@@ -432,6 +434,35 @@ test-saves **11/11** and every other file green (one transient
 all 200 (deal/near/condition filters now hit real tables; the
 relabelled ad shows its Brand New badge + JSON-LD NewCondition).
 Remaining: Tony reviews → ONE `--prod` on 20 Jan.
+
+**28 Dec — REVIEW ROUND: landmark prompts gone + smarter search +
+Lagos cities (free draft; RUN-20 PENDING):** Tony's review of the
+Yaba batch — the "Near a campus / landmark" prompts (the post-form
+picker *and* the /listings dropdown) were not what he asked for; the
+**search bar** should do the work. **(1) Both prompts removed** —
+LandmarkPicker + the filter's Near select, their state, payloads,
+chips and `LandmarkPicker.tsx` itself are gone (ad-page 📍 chips
+stay, dormant — they only render if tags ever exist). **(2) Search
+is now area-aware:** for `q=` on /listings the query's words match
+landmark names/hints ("near unilag" → UNILAG Main Gate), the hint's
+area segments ("Akoka", "Yaba"…) widen the location match so posts
+*close to* the area come back even when the words aren't in the
+title, any tagged ads join in, and plain keywords now match the
+location text too ("yaba" finds ads IN Yaba). **(3) Lagos cities
+completed** — `0027_cities_lagos.sql` adds 23 missing areas he named
+plus the rest (Somolu **and** Shomolu spellings, Bariga, Alimosho,
+Apapa, Gbagada, Ifako-Ijaiye, Ikoyi, Iyana-Ipaja, Kosofe, Lagos
+Mainland, Maryland, Ogba, Ojota, Oshodi-Isolo, Akoka …) → Lagos 14
+→ **37**; additive + idempotent, new rows sort after the original
+seed. `RUN-THIS-IN-SUPABASE-20.sql` delivered, libpg-query OK,
+**NOT YET RUN** — test-cities SKIPs its 2 new checks until then.
+Gate: tsc 0, build green, eslint **8** baseline; test-locations
+**36/36** (2 new checks replicate the exact page query for
+"near unilag" + "near yaba"), test-cities **21 passed + SKIP**.
+Draft (same URL): prompts verified gone from /post + /listings,
+`q=near+yaba` returns the Yaba ads (2 cards), `q=yaba` returns 4,
+ad page unchanged. Remaining: Tony runs RUN-20 → review → ONE
+`--prod` on 20 Jan.
 
 ### ✅ Promote 1 batch (A1–A4) — built, tested, previewed 26 Dec, promote 20 Jan
 - **A1 — cities (DB LIVE):** `0014_cities.sql` ran in Supabase (via

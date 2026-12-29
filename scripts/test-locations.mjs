@@ -135,6 +135,57 @@ for (const [state, expected] of popular) {
   );
 }
 
+// --- 2b. Search-bar area intelligence (0026): "near unilag" / "near
+// yaba" must reach posts related to, or close to, the area — the exact
+// token -> landmark -> hint-segment path /listings runs for q=.
+const STOP = new Set([
+  "the", "for", "near", "around", "close", "into", "from", "with",
+  "that", "this", "over", "under",
+]);
+async function pageSearch(q) {
+  const clauses = [
+    `title.ilike.%${q}%`,
+    `description.ilike.%${q}%`,
+    `location.ilike."%${q}%"`,
+  ];
+  const tokens = q
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 3 && !STOP.has(t));
+  let segs = [];
+  if (tokens.length) {
+    const { data: hits, error } = await anon
+      .from("landmarks")
+      .select("id, name, hint")
+      .eq("active", true)
+      .or(tokens.map((t) => `name.ilike.%${t}%,hint.ilike.%${t}%`).join(","))
+      .limit(10);
+    if (error) return { error, segs: [] };
+    segs = (hits ?? []).flatMap((lm) =>
+      (lm.hint ?? "").split("—").map((s) => s.trim()).filter(Boolean),
+    );
+    for (const s of segs) clauses.push(`location.ilike."%${s}%"`);
+  }
+  const { data, error } = await anon
+    .from("listings")
+    .select("id")
+    .eq("status", "active")
+    .or(clauses.join(","));
+  return { data, error, segs };
+}
+
+for (const probe of ["near unilag", "near yaba"]) {
+  const { data, error, segs } = await pageSearch(probe);
+  const expected = ads.filter((a) =>
+    segs.some((s) => (a.location ?? "").toLowerCase().includes(s.toLowerCase())),
+  ).length;
+  check(
+    `search "${probe}" reaches posts in the area`,
+    !error && (data ?? []).length >= expected,
+    `segs=${JSON.stringify(segs)} expected >= ${expected}, got ${(data ?? []).length}${error ? ` (${error.message})` : ""}`,
+  );
+}
+
 // --- 3. Price-guide maths on real prices -----------------------------------
 const byCat = new Map();
 for (const a of ads) {

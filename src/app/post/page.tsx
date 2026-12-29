@@ -26,7 +26,6 @@ import {
   type PostingState,
 } from "@/lib/payments";
 import PaymentReturn from "@/components/PaymentReturn";
-import LandmarkPicker from "@/components/LandmarkPicker";
 
 const MAX_PHOTOS = 8;
 const MIN_PHOTOS = 2;
@@ -153,10 +152,8 @@ export default function PostPage() {
   const [state, setState] = useState<string>("");
   const [city, setCity] = useState("");
   const [condition, setCondition] = useState<"" | ConditionValue>("");
-  // 0026 — Sell | Swap toggle (goods only; property is always a sale)
-  // and the campus/landmark tags picked on the location step.
+  // 0026 — Sell | Swap toggle (goods only; property is always a sale).
   const [dealType, setDealType] = useState<"sale" | "swap">("sale");
-  const [landmarkIds, setLandmarkIds] = useState<string[]>([]);
   const [propertyType, setPropertyType] = useState("");
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
@@ -704,16 +701,6 @@ export default function PostPage() {
           );
         }
         throw new Error(insertError.message);
-      }
-
-      // Campus tags (0026) — silent no-op until RUN-19 has run.
-      if (inserted?.id && landmarkIds.length > 0) {
-        await supabase.from("listing_landmarks").insert(
-          landmarkIds.map((landmark_id) => ({
-            listing_id: inserted?.id,
-            landmark_id,
-          })),
-        );
       }
 
       // Record photo fingerprints so duplicates can be blocked later.
@@ -1339,13 +1326,6 @@ export default function PostPage() {
                   see your city and state, and you arrange the meeting place
                   with them in chat.
                 </p>
-
-                {/* 0026 — campus & landmark proximity tags (renders nothing
-                    until RUN-19 seeds the landmarks table) */}
-                <LandmarkPicker
-                  selected={landmarkIds}
-                  onChange={setLandmarkIds}
-                />
               </div>
             )}
 
