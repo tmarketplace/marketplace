@@ -56,6 +56,24 @@ export const CONDITIONS = [
 
 export type ConditionValue = (typeof CONDITIONS)[number]["value"];
 
+/** RUN-24 — how firm the price is; Negotiable is the Nigerian default and
+ *  comes preselected on both forms. The ad page shows it as a pill beside
+ *  the price (swaps never show one — there's no price to be firm about). */
+export const PRICE_TYPES = [
+  {
+    value: "negotiable",
+    label: "💬 Negotiable",
+    hint: "Room to bargain — buyers will chat",
+  },
+  {
+    value: "fixed",
+    label: "🔒 Fixed price",
+    hint: "The price is final, no offers",
+  },
+] as const;
+
+export type PriceTypeValue = (typeof PRICE_TYPES)[number]["value"];
+
 /** Display label for a stored condition value (null → null). */
 export function conditionLabel(value?: string | null): string | null {
   return CONDITIONS.find((c) => c.value === normalizeCondition(value))?.label ?? null;

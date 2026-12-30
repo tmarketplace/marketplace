@@ -51,6 +51,21 @@ export const FALLBACK_CATEGORIES: CatalogCategory[] = CATEGORIES.map(
 
 export const FALLBACK_STATES: string[] = [...NIGERIAN_STATES];
 
+/** RUN-25 — subcategories of one category, seeded by SQL only (no admin
+ *  UI yet). Returns [] when the table doesn't exist yet or the category
+ *  has none, so callers simply hide their dropdown/pills. */
+export async function fetchSubcategories(category: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("subcategories")
+    .select("name")
+    .eq("category", category)
+    .eq("active", true)
+    .order("sort_order")
+    .order("name");
+  if (error) return [];
+  return (data ?? []).map((r) => r.name);
+}
+
 /** "Property" form fields follow the category's kind, not its name,
  *  so renaming "Real Estate" in admin keeps its special form. */
 export function isPropertyCategory(

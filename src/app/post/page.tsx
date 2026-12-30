@@ -9,6 +9,7 @@ import {
   FALLBACK_CATEGORIES,
   FALLBACK_STATES,
   categoryNeedsCondition,
+  fetchSubcategories,
   isPropertyCategory,
   type CatalogCategory,
 } from "@/lib/catalog";
@@ -21,6 +22,7 @@ import {
 } from "@/lib/postDraft";
 import {
   CONDITIONS,
+  PRICE_TYPES,
   conditionLabel,
   formatPrice,
   type ConditionValue,
@@ -166,6 +168,14 @@ export default function PostPage() {
   const [condition, setCondition] = useState<"" | ConditionValue>("");
   // 0026 — Sell | Swap toggle (goods only; property is always a sale).
   const [dealType, setDealType] = useState<"sale" | "swap">("sale");
+  // RUN-25 — subcategory (dropdown only when the category has rows,
+  // REQUIRED on this form) + RUN-24 — price type, Negotiable
+  // preselected.
+  const [subcategories, setSubcategories] = useState<string[]>([]);
+  const [subcategory, setSubcategory] = useState("");
+  const [priceType, setPriceType] = useState<"negotiable" | "fixed">(
+    "negotiable",
+  );
   const [propertyType, setPropertyType] = useState("");
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
@@ -293,6 +303,7 @@ export default function PostPage() {
   const draftReady = useRef(false);
   const draftApplied = useRef(false);
   const attrOwner = useRef(FALLBACK_CATEGORIES[0].name);
+  const subOwner = useRef(FALLBACK_CATEGORIES[0].name);
   const scalarsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const photosTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -409,6 +420,25 @@ export default function PostPage() {
     };
   }, [category]);
 
+  // RUN-25 — the chosen category's subcategories follow it (the table
+  // doesn't exist pre-RUN-25 → [] and no dropdown renders). A restored
+  // draft's own subcategory survives; one that doesn't belong to the
+  // newly picked category clears itself.
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubcategories(category).then((list) => {
+      if (cancelled) return;
+      setSubcategories(list);
+      if (subOwner.current !== category) {
+        subOwner.current = category;
+        setSubcategory((cur) => (list.includes(cur) ? cur : ""));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [category]);
+
   // Detect the visitor's state from their device location (instead of a
   // hardcoded default). Falls back gracefully when permission is refused.
   useEffect(() => {
@@ -493,6 +523,9 @@ export default function PostPage() {
       setCityOther(s.cityOther);
       setCondition(s.condition as "" | ConditionValue);
       setDealType(s.dealType === "swap" ? "swap" : "sale");
+      // Old drafts (pre-RUN-24/25) lack these two — default them.
+      setSubcategory(s.subcategory ?? "");
+      setPriceType(s.priceType === "fixed" ? "fixed" : "negotiable");
       setPropertyType(s.propertyType);
       setPurpose(s.purpose);
       setBedrooms(s.bedrooms);
@@ -558,6 +591,8 @@ export default function PostPage() {
         title,
         price,
         category,
+        subcategory,
+        priceType,
         state,
         city,
         cityOther,
@@ -582,6 +617,8 @@ export default function PostPage() {
     title,
     price,
     category,
+    subcategory,
+    priceType,
     state,
     city,
     cityOther,
@@ -751,6 +788,10 @@ export default function PostPage() {
       if (needsCondition && !condition) {
         return "Please choose the condition: Brand New, Foreign Used or Locally Used.";
       }
+      // RUN-25 — when the category has subcategories, one is required.
+      if (subcategories.length > 0 && !subcategory) {
+        return "Please choose a subcategory.";
+      }
       if (isRealEstate && !propertyType) {
         return "Please choose the property type (apartment, duplex, land…).";
       }
@@ -833,6 +874,8 @@ export default function PostPage() {
     setTitle("");
     setPrice("");
     setCategory(freshCategory);
+    setSubcategory("");
+    setPriceType("negotiable");
     setState("");
     setCity("");
     setCityOther(false);
@@ -848,6 +891,7 @@ export default function PostPage() {
     setPromoDays(7);
     setAttrValues({});
     attrOwner.current = freshCategory;
+    subOwner.current = freshCategory;
     setStep(0);
     setError(null);
     setNotice(null);
@@ -965,6 +1009,11 @@ export default function PostPage() {
       setError("Please choose the condition: Brand New, Foreign Used or Locally Used.");
       return;
     }
+    // RUN-25 — same requirement as the step validator (defence in depth).
+    if (subcategories.length > 0 && !subcategory) {
+      setError("Please choose a subcategory.");
+      return;
+    }
     if (isRealEstate && !propertyType) {
       setError("Please choose the property type (apartment, duplex, land…).");
       return;
@@ -1052,6 +1101,9 @@ export default function PostPage() {
           property_type: isRealEstate ? propertyType : null,
           purpose: isRealEstate && purpose ? purpose : null,
           bedrooms: needsBedrooms ? Number(bedrooms) : null,
+          // RUN-24/25 — null subcategory = listed under "All" on browse
+          subcategory: subcategory || null,
+          price_type: priceType,
         })
         .select("id")
         .single();
@@ -1060,7 +1112,7 @@ export default function PostPage() {
       // newer columns don't exist — save with the legacy single-image shape.
       if (
         insertError &&
-        /(image_paths|condition|property_type|purpose|bedrooms|deal_type)/.test(
+        /(image_paths|condition|property_type|purpose|bedrooms|deal_type|price_type|subcategory)/.test(
           insertError.message,
         )
       ) {
@@ -1480,6 +1532,67 @@ export default function PostPage() {
                   </label>
                 </div>
 
+                {/* RUN-25 — subcategory under the category; only the
+                    categories that have rows show it, and it's required
+                    here (the edit form treats it as optional). */}
+                {subcategories.length > 0 && (
+                  <label className="text-sm font-semibold text-zinc-800">
+                    Subcategory *
+                    <select
+                      value={subcategory}
+                      onChange={(e) => setSubcategory(e.target.value)}
+                      className="field field-lg mt-1.5 font-normal"
+                    >
+                      <option value="">Choose…</option>
+                      {subcategories.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {/* RUN-24 — how firm the price is (Negotiable comes
+                    preselected); swaps have no price to be firm about. */}
+                {effectiveDeal !== "swap" && (
+                  <div>
+                    <p className="text-sm font-semibold text-zinc-800">
+                      Price type
+                    </p>
+                    <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                      {PRICE_TYPES.map((t) => {
+                        const on = priceType === t.value;
+                        return (
+                          <label
+                            key={t.value}
+                            className={`cursor-pointer rounded-xl border p-3 transition focus-within:ring-2 focus-within:ring-emerald-500/40 ${
+                              on
+                                ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                                : "border-zinc-200 bg-white hover:border-emerald-300"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="priceType"
+                              value={t.value}
+                              checked={on}
+                              onChange={() => setPriceType(t.value)}
+                              className="sr-only"
+                            />
+                            <span className="block text-sm font-bold text-zinc-900">
+                              {t.label}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-zinc-500">
+                              {t.hint}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {needsCondition && (
                   <div>
                     <p className="text-sm font-semibold text-zinc-800">
@@ -1868,6 +1981,13 @@ export default function PostPage() {
                       </dt>
                       <dd className="mt-0.5 text-sm font-semibold text-emerald-700">
                         {summaryPrice()}
+                        {effectiveDeal !== "swap" && (
+                          <span className="ml-1.5 font-normal text-zinc-500">
+                            {priceType === "fixed"
+                              ? "🔒 Fixed price"
+                              : "💬 Negotiable"}
+                          </span>
+                        )}
                       </dd>
                     </div>
                     <button
@@ -1885,6 +2005,7 @@ export default function PostPage() {
                       </dt>
                       <dd className="mt-0.5 text-sm text-zinc-900">
                         {category}
+                        {subcategory ? ` › ${subcategory}` : ""}
                         {needsCondition && condition
                           ? ` · ${conditionLabel(condition)}`
                           : ""}

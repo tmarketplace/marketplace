@@ -11,6 +11,10 @@ export type PostDraftScalars = {
   title: string;
   price: string;
   category: string;
+  /** RUN-25 — absent on drafts saved before it (read with ?? ""). */
+  subcategory: string;
+  /** RUN-24 — absent on old drafts (read as the "negotiable" default). */
+  priceType: "negotiable" | "fixed";
   state: string;
   city: string;
   cityOther: boolean;

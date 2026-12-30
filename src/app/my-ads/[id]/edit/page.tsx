@@ -10,12 +10,14 @@ import {
   FALLBACK_CATEGORIES,
   FALLBACK_STATES,
   categoryNeedsCondition,
+  fetchSubcategories,
   isPropertyCategory,
   type CatalogCategory,
 } from "@/lib/catalog";
 import { imageHash, toWebp, watermarkImage } from "@/lib/images";
 import {
   CONDITIONS,
+  PRICE_TYPES,
   listingImageUrl,
   normalizeCondition,
   type ConditionValue,
@@ -88,6 +90,13 @@ function EditAdContent() {
   const [condition, setCondition] = useState<"" | ConditionValue>("");
   // 0026 — Sell | Swap toggle (goods only; property is always a sale).
   const [dealType, setDealType] = useState<"sale" | "swap">("sale");
+  // RUN-25 — subcategory (OPTIONAL on this form — legacy ads never had
+  // one) + RUN-24 — price type, preselected Negotiable.
+  const [subcategories, setSubcategories] = useState<string[]>([]);
+  const [subcategory, setSubcategory] = useState("");
+  const [priceType, setPriceType] = useState<"negotiable" | "fixed">(
+    "negotiable",
+  );
   const [propertyType, setPropertyType] = useState("");
   const [purpose, setPurpose] = useState<"" | "sale" | "rent">("");
   const [bedrooms, setBedrooms] = useState("");
@@ -237,6 +246,22 @@ function EditAdContent() {
     };
   }, [category]);
 
+  // RUN-25 — subcategories follow the category (no table pre-RUN-25 →
+  // [] and no dropdown). A sub picked for the old category clears
+  // itself; the ad's own subcategory survives because the prefill
+  // checks it against this very list on resolve.
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubcategories(category).then((list) => {
+      if (cancelled) return;
+      setSubcategories(list);
+      setSubcategory((cur) => (list.includes(cur) ? cur : ""));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [category]);
+
   // Load the ad (RLS + explicit owner check — you can only edit your own)
   useEffect(() => {
     if (!user || loadedFor.current === listingId) return;
@@ -272,6 +297,9 @@ function EditAdContent() {
         // matching pill is pre-selected instead of forcing a re-pick.
         setCondition(normalizeCondition(data.condition) ?? "");
         setDealType(data.deal_type ?? "sale");
+        // RUN-24/25 — absent on pre-RUN rows (defaults: blank / Negotiable).
+        setSubcategory(data.subcategory ?? "");
+        setPriceType(data.price_type === "fixed" ? "fixed" : "negotiable");
         setPropertyType(data.property_type ?? "");
         setPurpose((data.purpose as "sale" | "rent" | null) ?? "");
         setBedrooms(
@@ -550,6 +578,9 @@ function EditAdContent() {
         property_type: isRealEstate ? propertyType : null,
         purpose: isRealEstate && purpose ? purpose : null,
         bedrooms: needsBedrooms ? Number(bedrooms) : null,
+        // RUN-24/25 — blank sub = "None" (back under All on browse)
+        subcategory: subcategory || null,
+        price_type: priceType,
       };
 
       let { error: updateError } = await supabase
@@ -560,13 +591,18 @@ function EditAdContent() {
 
       // Graceful fallback: before RUN-19 the deal_type column (and the
       // new condition values) don't exist — save everything else.
+      // RUN-24/25 same story for price_type / subcategory.
       if (
         updateError &&
-        /(deal_type|listings_condition_check)/.test(updateError.message)
+        /(deal_type|listings_condition_check|price_type|subcategory)/.test(
+          updateError.message,
+        )
       ) {
         const legacyPayload: Record<string, unknown> = { ...payload };
         delete legacyPayload.deal_type;
         delete legacyPayload.condition;
+        delete legacyPayload.price_type;
+        delete legacyPayload.subcategory;
         ({ error: updateError } = await supabase
           .from("listings")
           .update(legacyPayload)
@@ -809,6 +845,64 @@ function EditAdContent() {
             </select>
           </label>
         </div>
+
+        {/* RUN-25 — subcategory is optional here (legacy ads never had
+            one); blank keeps the ad under All on browse. */}
+        {subcategories.length > 0 && (
+          <label className="text-sm font-medium">
+            Subcategory
+            <select
+              value={subcategory}
+              onChange={(e) => setSubcategory(e.target.value)}
+              className="field field-lg mt-1"
+            >
+              <option value="">None</option>
+              {subcategories.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {/* RUN-24 — how firm the price is (Negotiable preselected);
+            swaps have no price to be firm about. */}
+        {effectiveDeal !== "swap" && (
+          <div>
+            <p className="text-sm font-medium">Price type</p>
+            <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+              {PRICE_TYPES.map((t) => {
+                const on = priceType === t.value;
+                return (
+                  <label
+                    key={t.value}
+                    className={`cursor-pointer rounded-xl border p-3 transition focus-within:ring-2 focus-within:ring-emerald-500/40 ${
+                      on
+                        ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20"
+                        : "border-zinc-200 bg-white hover:border-emerald-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="priceType"
+                      value={t.value}
+                      checked={on}
+                      onChange={() => setPriceType(t.value)}
+                      className="sr-only"
+                    />
+                    <span className="block text-sm font-bold text-zinc-900">
+                      {t.label}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-zinc-500">
+                      {t.hint}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {needsCondition && (
           <div>
