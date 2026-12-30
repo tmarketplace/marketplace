@@ -203,6 +203,69 @@ const { data: tProfile } = await anon
 check("target's verified badge is now public", tProfile?.verified === true,
   JSON.stringify(tProfile));
 
+// --- 8b. Blue mark (RUN-27) — skips until the SQL has been run ------------
+const blueProbe = await anon.rpc("admin_set_blue_verified", {
+  p_user_id: tId, p_blue: true,
+});
+if (
+  blueProbe.error &&
+  /does not exist|could not find the function/i.test(blueProbe.error.message)
+) {
+  console.log("  SKIP  blue mark: run RUN-THIS-IN-SUPABASE-27.sql first");
+} else {
+  const nBlue = await n.rpc("admin_set_blue_verified", {
+    p_user_id: tId, p_blue: true,
+  });
+  check("stranger cannot grant the blue mark (denied)", !!nBlue.error,
+    "(expected error)");
+
+  const selfBlue = await n
+    .from("profiles")
+    .update({ blue_verified: true })
+    .eq("id", nId);
+  check("user cannot grant themselves the blue mark", !!selfBlue.error,
+    "(expected error)");
+
+  const doBlue = await a.rpc("admin_set_blue_verified", {
+    p_user_id: tId, p_blue: true,
+  });
+  check("owner can grant the blue mark", !doBlue.error, doBlue.error?.message);
+
+  const { data: tBlue } = await anon
+    .from("profiles")
+    .select("blue_verified")
+    .eq("id", tId)
+    .maybeSingle();
+  check("target's blue mark is now public", tBlue?.blue_verified === true,
+    JSON.stringify(tBlue));
+
+  const listed = (await a.rpc("admin_list_users", {
+    p_search: tAuth.session.user.email, p_limit: 10,
+  })).data;
+  check("admin list returns the blue flag",
+    Array.isArray(listed) && listed.length === 1 &&
+      listed[0].blue_verified === true,
+    JSON.stringify(listed));
+
+  const blueAudit = (await a.rpc("admin_audit_log", { p_limit: 200 })).data;
+  check("audit log holds user.blue_verify for the target",
+    Array.isArray(blueAudit) &&
+      blueAudit.some((r) => r.action === "user.blue_verify" && r.target_id === tId),
+    JSON.stringify((blueAudit ?? []).slice(0, 5)));
+
+  const unBlue = await a.rpc("admin_set_blue_verified", {
+    p_user_id: tId, p_blue: false,
+  });
+  check("owner can revoke the blue mark", !unBlue.error, unBlue.error?.message);
+  const { data: tBlue2 } = await anon
+    .from("profiles")
+    .select("blue_verified")
+    .eq("id", tId)
+    .maybeSingle();
+  check("revoked blue mark is gone", tBlue2?.blue_verified === false,
+    JSON.stringify(tBlue2));
+}
+
 // --- 9. Granular ad permissions: moderator vs finance ----------------------
 await a.rpc("admin_add_staff", { p_email: mAuth.session.user.email, p_role: "moderator" });
 await a.rpc("admin_add_staff", { p_email: fAuth.session.user.email, p_role: "finance" });

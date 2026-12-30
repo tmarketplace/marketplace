@@ -65,6 +65,8 @@ export type AdminUserRow = {
   last_sign_in_at: string | null;
   full_name: string | null;
   verified: boolean;
+  /** RUN-27 — absent until the SQL has run (admin_list_users omits it). */
+  blue_verified?: boolean;
   status: "active" | "suspended" | "banned";
   status_reason: string | null;
   staff_role: string | null;

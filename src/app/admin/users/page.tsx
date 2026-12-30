@@ -138,6 +138,37 @@ export default function AdminUsersPage() {
     await load();
   }
 
+  /** Grant or remove the blue mark (RUN-27). */
+  async function setBlue(u: AdminUserRow, blue: boolean) {
+    if (
+      !confirm(
+        blue
+          ? `Grant the blue mark to ${u.email}? A blue check shows next to their name.`
+          : `Remove the blue mark from ${u.email}?`,
+      )
+    ) {
+      return;
+    }
+    setBusyId(u.id);
+    setNotice(null);
+    setError(null);
+    const { error: err } = await supabase.rpc("admin_set_blue_verified", {
+      p_user_id: u.id,
+      p_blue: blue,
+    });
+    setBusyId(null);
+    if (err) {
+      setError(
+        isMissingFn(err)
+          ? "Blue mark not set up yet — run RUN-THIS-IN-SUPABASE-27.sql in the Supabase SQL Editor first."
+          : err.message,
+      );
+      return;
+    }
+    setNotice(blue ? "Blue mark granted." : "Blue mark removed.");
+    await load();
+  }
+
   /** Open/close the detail panel with this account's ads + reports. */
   async function toggleDetail(u: AdminUserRow) {
     if (expandedId === u.id) {
@@ -241,6 +272,16 @@ export default function AdminUsersPage() {
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 truncate text-sm font-semibold text-zinc-900">
                     {u.full_name || u.email || "unknown"}
+                    {/* RUN-27 — blue mark (Facebook-style), names only */}
+                    {u.blue_verified && (
+                      <span
+                        title="Verified by Tonlists"
+                        aria-label="Verified by Tonlists"
+                        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#1877f2] text-[10px] font-bold leading-none text-white"
+                      >
+                        ✓
+                      </span>
+                    )}
                     {u.verified && (
                       <span className="rounded-full border border-brand/30 bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand-dark">
                         ✓ Verified
@@ -308,6 +349,11 @@ export default function AdminUsersPage() {
                 {canVerify && (
                   <GhostButton busy={busy} onClick={() => setVerified(u, !u.verified)}>
                     {u.verified ? "Remove verification" : "Verify account"}
+                  </GhostButton>
+                )}
+                {canVerify && (
+                  <GhostButton busy={busy} onClick={() => setBlue(u, !u.blue_verified)}>
+                    {u.blue_verified ? "Remove blue mark" : "Grant blue"}
                   </GhostButton>
                 )}
                 {locked && (

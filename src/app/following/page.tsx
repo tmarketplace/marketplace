@@ -13,6 +13,8 @@ type FollowedSeller = {
   id: string;
   full_name: string | null;
   verified: boolean;
+  /** RUN-27 — absent until the SQL has run (no blue mark). */
+  blue_verified?: boolean | null;
   created_at: string;
   /** When YOU started following (from the follows row, not the profile). */
   followed_at?: string;
@@ -50,10 +52,10 @@ export default function FollowingPage() {
       let sellerRows: FollowedSeller[] = [];
       let adRows: Listing[] = [];
       if (ids.length > 0) {
-        const [{ data: profs }, { data: lts }] = await Promise.all([
+        const [{ data: profs, error: profErr }, { data: lts }] = await Promise.all([
           supabase
             .from("profiles")
-            .select("id, full_name, verified, created_at")
+            .select("id, full_name, verified, created_at, blue_verified")
             .in("id", ids),
           supabase
             .from("listings")
@@ -63,7 +65,16 @@ export default function FollowingPage() {
             .order("created_at", { ascending: false })
             .limit(24),
         ]);
-        sellerRows = ((profs ?? []) as FollowedSeller[]).map((p) => ({
+        // RUN-27 not run yet — retry without the blue-mark column
+        let profRows = profs as FollowedSeller[] | null;
+        if (profErr && /blue_verified/i.test(profErr.message)) {
+          const retry = await supabase
+            .from("profiles")
+            .select("id, full_name, verified, created_at")
+            .in("id", ids);
+          profRows = retry.data as FollowedSeller[] | null;
+        }
+        sellerRows = (profRows ?? []).map((p) => ({
           ...p,
           followed_at: followedAt.get(p.id),
         }));
@@ -138,6 +149,16 @@ export default function FollowingPage() {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-zinc-900">
                         <span className="truncate">{name}</span>
+                        {/* RUN-27 — blue mark (Facebook-style), names only */}
+                        {s.blue_verified && (
+                          <span
+                            title="Verified by Tonlists"
+                            aria-label="Verified by Tonlists"
+                            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#1877f2] text-[10px] font-bold leading-none text-white"
+                          >
+                            ✓
+                          </span>
+                        )}
                         {s.verified && (
                           <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                             ✓ Verified

@@ -22,6 +22,8 @@ type Seller = {
   views_count?: number | null;
   /** RUN-24 — absent until it has run ("not an official store"). */
   is_official_store?: boolean | null;
+  /** RUN-27 — absent until it has run (no blue mark). */
+  blue_verified?: boolean | null;
 };
 
 async function getSeller(id: string): Promise<Seller | null> {
@@ -29,9 +31,17 @@ async function getSeller(id: string): Promise<Seller | null> {
   // (0011), so a seller can never badge themselves.
   let { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, verified, created_at, views_count, is_official_store")
+    .select("id, full_name, verified, created_at, views_count, is_official_store, blue_verified")
     .eq("id", id)
     .maybeSingle();
+  if (error && /blue_verified/i.test(error.message)) {
+    // RUN-27 not run yet — drop the blue-mark column, keep the rest
+    ({ data, error } = await supabase
+      .from("profiles")
+      .select("id, full_name, verified, created_at, views_count, is_official_store")
+      .eq("id", id)
+      .maybeSingle());
+  }
   if (error && /is_official_store/i.test(error.message)) {
     // RUN-24 not run yet — drop the badge column, keep the rest
     ({ data, error } = await supabase
@@ -228,6 +238,16 @@ async function SellerContent({
             <span className="truncate text-2xl font-bold tracking-tight text-zinc-900">
               {sellerName}
             </span>
+            {/* RUN-27 — blue mark (Facebook-style), names only */}
+            {seller.blue_verified && (
+              <span
+                title="Verified by Tonlists"
+                aria-label="Verified by Tonlists"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#1877f2] text-[10px] font-bold leading-none text-white"
+              >
+                ✓
+              </span>
+            )}
             {seller.verified && (
               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                 ✓ Verified

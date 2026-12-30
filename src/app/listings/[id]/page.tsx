@@ -110,9 +110,17 @@ async function ListingContent({
   // break over a missing field.
   let { data: seller, error: sellerErr } = await supabase
     .from("profiles")
-    .select("full_name, verified, created_at, phone, is_official_store")
+    .select("full_name, verified, created_at, phone, is_official_store, blue_verified")
     .eq("id", listing.user_id)
     .maybeSingle();
+  if (sellerErr && /blue_verified/i.test(sellerErr.message)) {
+    // RUN-27 not run yet — drop the blue-mark column, keep the rest
+    ({ data: seller, error: sellerErr } = await supabase
+      .from("profiles")
+      .select("full_name, verified, created_at, phone, is_official_store")
+      .eq("id", listing.user_id)
+      .maybeSingle());
+  }
   if (sellerErr && /phone|is_official_store/i.test(sellerErr.message)) {
     ({ data: seller, error: sellerErr } = await supabase
       .from("profiles")
@@ -469,6 +477,16 @@ async function ListingContent({
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-zinc-900">
                 <span className="truncate">{sellerName}</span>
+                {/* RUN-27 — blue mark (Facebook-style), names only */}
+                {seller?.blue_verified && (
+                  <span
+                    title="Verified by Tonlists"
+                    aria-label="Verified by Tonlists"
+                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#1877f2] text-[10px] font-bold leading-none text-white"
+                  >
+                    ✓
+                  </span>
+                )}
                 {seller?.verified && (
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
                     ✓ Verified
