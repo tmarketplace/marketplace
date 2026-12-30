@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import UnreadBadge from "@/components/UnreadBadge";
@@ -219,8 +220,11 @@ export default function Header() {
       )}
 
       {/* Buy For Me modal (Phase 4) — anyone can send one (RUN-26
-          allows anonymous inserts); Esc / backdrop / ✕ all close it. */}
-      {buyOpen && (
+          allows anonymous inserts); Esc / backdrop / ✕ all close it.
+          Portalled to <body>: the header's backdrop-blur is a containing
+          block for position:fixed, which squashed the modal into the
+          header strip (Tony, 30 Dec). */}
+      {buyOpen && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           onClick={() => setBuyOpen(false)}
@@ -352,7 +356,7 @@ export default function Header() {
             )}
           </div>
         </div>
-      )}
+      , document.body)}
     </header>
   );
 }
