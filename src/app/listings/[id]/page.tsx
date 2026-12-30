@@ -524,7 +524,9 @@ async function ListingContent({
 
           {/* Wave 2 — "Show contact": only for sellers who gave a
               phone (RUN-21); no phone means chat-only as before. */}
-          {seller?.phone && <ShowContact phone={seller.phone} />}
+          {seller?.phone && (
+            <ShowContact phone={seller.phone} listingId={listing.id} />
+          )}
 
           {/* Owner-only boost (C1) — renders nothing for everyone else.
               Wave 2 adds the owner's "Mark unavailable" toggle below it. */}

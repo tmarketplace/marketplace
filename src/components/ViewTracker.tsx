@@ -26,6 +26,17 @@ export default function ViewTracker({
   useEffect(() => {
     if (loading || sent.current) return;
     if (user?.id === ownerId) return; // owners don't inflate their own stats
+    // Phase 5 — ONE beacon per session per target: refreshes and
+    // back/forward navigation no longer inflate the count. Private
+    // mode (sessionStorage unavailable) falls back to counting every
+    // mount, exactly as before.
+    const key = `tonlists.track.${kind}.${targetId}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      // storage unavailable — count as before
+    }
     sent.current = true;
     (async () => {
       try {

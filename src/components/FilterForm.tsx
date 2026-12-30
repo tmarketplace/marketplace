@@ -17,6 +17,8 @@ export const SORT_OPTIONS = [
 // Mirrors ListingQuery in the listings page — keep in sync.
 type FormQuery = {
   category?: string;
+  /** RUN-25 — subcategory filter rides along with the category. */
+  sub?: string;
   q?: string;
   location?: string;
   state?: string;
@@ -49,6 +51,7 @@ export default function FilterForm({
 }) {
   const {
     category,
+    sub,
     q,
     location,
     state,
@@ -86,6 +89,7 @@ export default function FilterForm({
     <form method="GET" action="/listings" className="flex flex-col gap-3">
       {q && <input type="hidden" name="q" value={q} />}
       {category && <input type="hidden" name="category" value={category} />}
+      {sub && <input type="hidden" name="sub" value={sub} />}
       {location && <input type="hidden" name="location" value={location} />}
 
       <p className="text-sm font-bold text-zinc-900">Filters</p>

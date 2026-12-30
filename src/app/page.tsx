@@ -13,6 +13,7 @@ import ListingCard from "@/components/ListingCard";
 const CATEGORY_ICONS: Record<string, string> = {
   "Mobile Phones": "📱",
   Electronics: "💻",
+  "Music & Studio Gear": "🎧",
   "Cars & Vehicles": "🚗",
   Furniture: "🛋️",
   Fashion: "👗",

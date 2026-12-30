@@ -2,15 +2,80 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import UnreadBadge from "@/components/UnreadBadge";
+
+// RUN-26 — Tony's WhatsApp line for the Buy For Me handoff.
+const BUY_FOR_ME_WA = "https://wa.me/2348074444607";
 
 export default function Header() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+
+  // Buy For Me (Phase 4): form modal → best-effort insert into
+  // buy_for_me_requests (anon insert allowed by RUN-26) → WhatsApp
+  // opens either way, so a missing table never blocks the handoff.
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [bf, setBf] = useState({
+    name: "",
+    city: "",
+    item: "",
+    specs: "",
+    budget: "",
+    whatsapp: "",
+  });
+  const [bfState, setBfState] = useState<"idle" | "busy" | "done">("idle");
+  const [bfError, setBfError] = useState("");
+
+  useEffect(() => {
+    if (!buyOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setBuyOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [buyOpen]);
+
+  async function submitBuyForMe(e: FormEvent) {
+    e.preventDefault();
+    const item = bf.item.trim();
+    const budget = Number(bf.budget);
+    const name = bf.name.trim();
+    const city = bf.city.trim();
+    const wa = bf.whatsapp.trim();
+    const specs = bf.specs.trim();
+    if (item.length < 2) return setBfError("Please say what we should buy.");
+    if (!Number.isFinite(budget) || budget <= 0)
+      return setBfError("Please enter your budget in naira.");
+    if (city.length < 2) return setBfError("Please enter your city.");
+    if (name.length < 2) return setBfError("Please enter your name.");
+    if (wa.length < 7 || wa.length > 20)
+      return setBfError("Please enter your WhatsApp number (7–20 characters).");
+    setBfError("");
+    setBfState("busy");
+    // Best effort — pre-RUN-26 this insert errors into the void.
+    await supabase.from("buy_for_me_requests").insert({
+      item_name: item.slice(0, 200),
+      specs: specs ? specs.slice(0, 2000) : null,
+      budget_naira: budget,
+      city: city.slice(0, 100),
+      buyer_name: name.slice(0, 100),
+      whatsapp: wa,
+    });
+    const text =
+      `🔎 Buy For Me request — ${item} (₦${budget.toLocaleString()}) in ${city}. ` +
+      `Buyer: ${name}, WhatsApp: ${wa}.` +
+      (specs ? ` Specs: ${specs}` : "");
+    window.open(
+      `${BUY_FOR_ME_WA}?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener",
+    );
+    setBfState("done");
+  }
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -37,6 +102,12 @@ export default function Header() {
           <Link href="/pricing" className={linkCls}>
             Pricing
           </Link>
+          <button
+            onClick={() => setBuyOpen(true)}
+            className={`${linkCls} cursor-pointer`}
+          >
+            🔎 Buy For Me
+          </button>
           {!loading && user ? (
             <>
               <Link href="/chat" className={`relative ${linkCls}`}>
@@ -105,6 +176,15 @@ export default function Header() {
             <Link href="/pricing" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
               Pricing
             </Link>
+            <button
+              onClick={() => {
+                setOpen(false);
+                setBuyOpen(true);
+              }}
+              className="rounded-lg px-2 py-2.5 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+            >
+              🔎 Buy For Me
+            </button>
             {!loading && user ? (
               <>
                 <Link href="/chat" onClick={() => setOpen(false)} className="relative rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
@@ -136,6 +216,142 @@ export default function Header() {
             )}
           </div>
         </nav>
+      )}
+
+      {/* Buy For Me modal (Phase 4) — anyone can send one (RUN-26
+          allows anonymous inserts); Esc / backdrop / ✕ all close it. */}
+      {buyOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setBuyOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buy For Me"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-extrabold tracking-tight">
+                  🔎 Buy For Me
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Can&apos;t find it on Tonlists? Tell us what you need —
+                  we&apos;ll source it and continue with you on WhatsApp.
+                </p>
+              </div>
+              <button
+                aria-label="Close"
+                onClick={() => setBuyOpen(false)}
+                className="shrink-0 rounded-full border border-zinc-200 px-2.5 py-0.5 text-zinc-500 hover:text-zinc-900"
+              >
+                ✕
+              </button>
+            </div>
+
+            {bfState === "done" ? (
+              <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-relaxed text-emerald-800">
+                ✅ Request logged — WhatsApp is opening with your details.
+                Send that message and we&apos;ll take it from there.
+              </div>
+            ) : (
+              <form
+                onSubmit={submitBuyForMe}
+                className="mt-4 flex flex-col gap-3"
+              >
+                <label className="text-xs font-semibold text-zinc-700">
+                  What should we buy? *
+                  <input
+                    type="text"
+                    required
+                    maxLength={200}
+                    value={bf.item}
+                    onChange={(e) => setBf({ ...bf, item: e.target.value })}
+                    placeholder="e.g. iPhone 14 Pro Max 256GB"
+                    className="field mt-1"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs font-semibold text-zinc-700">
+                    Budget (₦) *
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      value={bf.budget}
+                      onChange={(e) => setBf({ ...bf, budget: e.target.value })}
+                      placeholder="250000"
+                      className="field mt-1"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-zinc-700">
+                    City *
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      value={bf.city}
+                      onChange={(e) => setBf({ ...bf, city: e.target.value })}
+                      placeholder="Lagos"
+                      className="field mt-1"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs font-semibold text-zinc-700">
+                    Your name *
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      value={bf.name}
+                      onChange={(e) => setBf({ ...bf, name: e.target.value })}
+                      placeholder="Ada O."
+                      className="field mt-1"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-zinc-700">
+                    WhatsApp *
+                    <input
+                      type="text"
+                      required
+                      maxLength={20}
+                      value={bf.whatsapp}
+                      onChange={(e) =>
+                        setBf({ ...bf, whatsapp: e.target.value })
+                      }
+                      placeholder="0803 123 4567"
+                      className="field mt-1"
+                    />
+                  </label>
+                </div>
+                <label className="text-xs font-semibold text-zinc-700">
+                  Extra details
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    value={bf.specs}
+                    onChange={(e) => setBf({ ...bf, specs: e.target.value })}
+                    placeholder="Colour, version, deadline… (optional)"
+                    className="field mt-1 resize-none"
+                  />
+                </label>
+                {bfError && (
+                  <p className="text-xs font-medium text-red-600">{bfError}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={bfState === "busy"}
+                  className="btn btn-primary w-full py-2.5 disabled:opacity-60"
+                >
+                  {bfState === "busy" ? "Sending…" : "Send on WhatsApp →"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
       )}
     </header>
   );
