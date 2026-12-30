@@ -60,6 +60,21 @@
 > deleted (mkj / walking tlaking / "Your number one smartphone").
 > Suite now **472/472, 0 failed** — 473 minus the Bauchi deep-link
 > check, which retired with "walking tlaking" (Bauchi's only ad).
+> **30 Dec — review round 2 (deploy `6b34f2a2`, commit `4149bdd`):**
+> Buy For Me modal portalled to `document.body` — the header's
+> `backdrop-blur` is a containing block for `position:fixed`, which
+> squashed the dialog into the ~64px header strip (Tony: "some can not
+> be seen"). Marker: `createPortal` + `Buy For Me` in chunk
+> `29qg7dt3qiwp7.js`. Badge rule audited site-wide and CONFIRMED
+> already correct — `✓ Verified` ⇔ `verified`, `✅ Tonlists Direct` +
+> "Verified & Fulfilled by Tonlists" ⇔ `is_official_store`, at every
+> site (ListingCard / ad page / seller profile / following / admin):
+> git history shows the chip was keyed on `is_official_store` from its
+> first commit, the admin verify RPC only sets `verified`, only Bayo
+> (correctly both) is `is_official_store=true`; live checks on this
+> deploy — verified-only profile `fb1af40a` shows only ✓ Verified,
+> demo-seller cards show no badges at all. Gates: tsc 0 · build green
+> · eslint 8 · suite **472/472, 0 failed**.
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
