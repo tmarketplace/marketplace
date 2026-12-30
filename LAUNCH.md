@@ -75,6 +75,17 @@
 > deploy — verified-only profile `fb1af40a` shows only ✓ Verified,
 > demo-seller cards show no badges at all. Gates: tsc 0 · build green
 > · eslint 8 · suite **472/472, 0 failed**.
+> **30 Dec — round 2b: official-store flag corrected (data only, no
+> deploy).** RUN-24 had flagged `1130464e` ("Bayo", by@gmail.com) as
+> the official store — wrong account. Now `is_official_store=true` on
+> `6cd4f364` (tony@gmail.com, "Tony" — the super-admin store) and
+> `false` on Bayo (he keeps `verified=true` → ✓ Verified only). Live
+> checks: Bayo's 3 ads + profile lost the Direct chip and note; Tony's
+> iPhone 14 Pro Max ad and profile show them. `verified=true` on the
+> store account is trigger-protected (`has_permission` is
+> auth.uid()-based, service role can't pass it) — pending Tony's one
+> click: Admin → Users → Verify account (or a trigger-bypass SQL run).
+> Data only — suite untouched at 472/472.
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
