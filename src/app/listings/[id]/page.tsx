@@ -17,7 +17,6 @@ import SaveButton from "@/components/SaveButton";
 import ShareButtons from "@/components/ShareButtons";
 import ResponseBadge from "@/components/ResponseBadge";
 import RatingBadge from "@/components/RatingBadge";
-import SpecTable from "@/components/SpecTable";
 import ShowContact from "@/components/ShowContact";
 import ListingCard from "@/components/ListingCard";
 
@@ -294,34 +293,21 @@ async function ListingContent({
       </nav>
 
       <div className="grid gap-8 md:grid-cols-2">
-        {/* Layout (29 Dec): desktop = picture on the left with the
-            description + specs under it; mobile = the wrapper is
-            display:contents so `order` gives the natural phone flow —
-            picture → details → description → specs. */}
-        <div className="contents md:block">
-          <div className="order-1">
-            <ImageGallery images={images} alt={listing.title} />
-          </div>
-
-          <div className="order-3 md:mt-8">
-            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-              <h2 className="text-lg font-bold tracking-tight">Description</h2>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
-                {listing.description || "No description provided."}
-              </p>
-            </div>
-          </div>
-
-          {/* Wave 2 — Specifications (RUN-22); wrapper skipped when the
-              ad has no values so no stray gap appears. */}
-          {specRows.length > 0 && (
-            <div className="order-4 md:mt-6">
-              <SpecTable rows={specRows} />
-            </div>
-          )}
+        {/* Layout (Tony, 30 Dec): the DOM order IS the phone order —
+            picture → details (title, price, spec pills) → description —
+            so the buy actions sit right under the picture and the spec
+            pills always land above the Description, no order utilities
+            in the way. Desktop places explicitly: picture top-left,
+            details spanning both rows on the right, description under
+            the picture. The old Specifications table was the duplicate
+            display Tony flagged ("specs appear twice") — gone; the pills
+            under the price are the single specs block and still feed the
+            JSON-LD below. */}
+        <div className="md:col-start-1 md:row-start-1">
+          <ImageGallery images={images} alt={listing.title} />
         </div>
 
-        <div className="order-2">
+        <div className="md:col-start-2 md:row-start-1 md:row-span-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               {listing.category}
@@ -405,7 +391,9 @@ async function ListingContent({
                 </span>
               )}
           </div>
-          {/* RUN-23 — quick spec pills right under the price */}
+          {/* RUN-23 — quick spec pills right under the price. Brand is
+              a link (Tony, 30 Dec): tapping "Apple" browses every Apple
+              listing — iPhone, iPad, Mac — through the search. */}
           {specRows.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {specRows.map((r) => (
@@ -414,7 +402,18 @@ async function ListingContent({
                   className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-700"
                 >
                   {r.label}:{" "}
-                  <span className="font-semibold text-zinc-900">{r.value}</span>
+                  {r.label === "Brand" ? (
+                    <Link
+                      href={`/listings?q=${encodeURIComponent(r.value)}`}
+                      className="font-semibold text-emerald-700 hover:underline"
+                    >
+                      {r.value}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold text-zinc-900">
+                      {r.value}
+                    </span>
+                  )}
                 </span>
               ))}
             </div>
@@ -582,6 +581,18 @@ async function ListingContent({
             />
           </div>
         </div>
+
+        {/* Description sits under the picture on desktop and last in the
+            phone flow — directly below the spec pills, the one specs
+            display (eBay-style: item → price/specs → seller → about). */}
+        <div className="md:col-start-1 md:row-start-2">
+          <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-bold tracking-tight">Description</h2>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
+              {listing.description || "No description provided."}
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Structured data: lets Google show price & item info in results */}
@@ -600,7 +611,7 @@ async function ListingContent({
                 : cond
                   ? "https://schema.org/UsedCondition"
                   : undefined,
-            // Wave 2 — the specs table as search-result rich data
+            // Wave 2 — the spec pills as search-result rich data
             // (RUN-22); omitted entirely when the ad has no values.
             additionalProperty:
               specRows.length > 0
@@ -627,8 +638,9 @@ async function ListingContent({
         }}
       />
 
-      {/* Description + Specifications now live inside the grid above
-          (under the picture on desktop, after the details on mobile). */}
+      {/* Description lives inside the grid above (under the picture on
+          desktop, after the details on mobile); the spec pills in the
+          details are the single Specifications display. */}
 
       {/* 0023 — keep browsers browsing: live ads in the same category.
           Wave 2 hangs "Post Ad Like This" off the same header, shown

@@ -47,7 +47,7 @@ export default function ReportButton({
     return (
       <button
         onClick={() => setOpen(true)}
-        className="mt-4 text-xs text-zinc-400 hover:text-red-600"
+        className="mt-4 text-xs font-medium text-zinc-500 hover:text-red-600"
       >
         🚩 Report this ad
       </button>
