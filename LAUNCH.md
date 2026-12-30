@@ -105,6 +105,24 @@
 > markers: `All <!-- -->Real Estate` pill, `Seller trust` ×2, callout
 > headline, `Sign up to save ads` hearts, dispatch + listener in the
 > chunks. Gates: tsc 0 · build green · eslint 8 · suite **472/472**.
+> **30 Dec — BLUE MARK (Facebook-style) on draft `6b357d88`, commit
+> `0026b29`, alias verified — AWAITING TONY to run
+> `RUN-THIS-IN-SUPABASE-27.sql`** (parse-checked: full parse + all 3
+> PL/pgSQL bodies OK). Third badge, separate from ✓ Verified and ✅
+> Tonlists Direct: `profiles.blue_verified`, solid blue circle + white
+> check next to the name on profile / ad page / Following / Admin
+> Users (names only — cards and filters untouched). Guarded by the
+> extended `protect_profile_verification` trigger (users.verify only —
+> nobody can self-grant, app or SQL editor), new audited RPC
+> `admin_set_blue_verified` (`user.blue_verify`/`user.blue_revoke`)
+> behind a new "Grant blue" / "Remove blue mark" button on Admin →
+> Users, `admin_list_users` returns the flag, every read has a
+> pre-RUN-27 column fallback (live-checked: seller/ad/listings 200
+> with no error box, admin chunk carries the RPC marker), and the SQL
+> pre-grants Tony's own account. test-user-admin gains 8 blue checks
+> that SKIP until the SQL runs (472 → 480/480 once RUN-27 lands). **Also 30 Dec: Tony's Verify click
+> landed — the store account now shows BOTH badges (live-verified).**
+> Gates: tsc 0 · build green · eslint 8 · suite **472/472**.
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
