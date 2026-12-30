@@ -7,8 +7,9 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-> **Latest (29 Dec): ALL 3 WAVES DONE — Wave 3 polish is on the
-> draft, awaiting Tony's review.** Tony approved a 3-wave Jiji-parity push (all before the
+> **Latest (29 Dec): 5-ITEM FIX BATCH ON THE DRAFT (deploy
+> `6b345d11`, commit `a6da979`) — awaiting Tony's review; all 3
+> Beat Jiji waves + the upload fix are already on the same draft.** Tony approved a 3-wave Jiji-parity push (all before the
 > 20 Jan promote, riding the same single `--prod`) plus four decisions:
 > optional seller phone, public view counts, restyle the two existing
 > boost tiers (no new VIP tier), full specs/attribute system per
@@ -62,15 +63,39 @@
 > the upload content-type also handles png now. Gates: tsc 0 · build
 > green · eslint 8.
 >
+> **5-item batch (deploy `6b345d11`, commit `a6da979`):** A) no more
+> stuck "Publishing…"/"Saving…" — `busyRef` re-entry guard, success
+> paths clear busy + wipe the whole wizard BEFORE navigating (a
+> bfcache/back restore can't resurrect a frozen form), `pageshow`
+> recovers persisted restores, `beforeunload` warns mid-publish, and
+> a failed publish keeps all content (post + edit pages). B) Free post
+> **preselected** on the review step — Publish works on arrival, ⭐
+> Feature stays one click away. C) **full resume draft** — every field
+> AND the photo files autosave to IndexedDB (new `src/lib/postDraft.ts`,
+> 7-day expiry, fails soft without storage), restored once behind a
+> "Resume / Start over" banner, wiped on successful publish; a
+> restored draft's spec values and phone survive the prefill effects.
+> D) **"⭐ Make cover"** on every photo in the post wizard and the
+> edit page (kept paths reorder, new photos pin to the front of
+> `finalPaths`). E) **fullscreen photo viewer** on ad pages — tap the
+> strip to zoom, ‹ › arrows, counter, Esc/✕, scroll lock, zero
+> libraries (`ImageGallery.tsx`). Market-price question: answered,
+> no change (it's computed from live ads). Client-only — no SQL,
+> suite stays **473/473**. Gates: tsc 0 · build green · eslint 8 ·
+> draft smoke 200s with both `/post` markers (`Make cover`,
+> `restored your unfinished post`) and the viewer marker
+> (`Tap to zoom`) verified on the alias.
+>
 > **DEPLOY RULE (learned the hard way 29 Dec):** draft deploys MUST
 > run `netlify deploy --alias tonlists-4fix` — a plain `netlify
 > deploy` leaves the alias on the old build (Tony retried on stale
 > code once because of this). Verify aliases by fetching a page whose
-> code actually changed (e.g. `/post` must serve the `image/png`
-> chunk) — comparing the home page is a false green, home chunks are
-> identical across builds.
-> Remaining: Tony's Wave 3 review → final review → ONE `--prod` on
-> 20 Jan. Suite fresh **473/473 across 20 files** (RUN-21 + RUN-22
+> code actually changed (e.g. `/post` must serve a chunk with the
+> LATEST marker — currently `Make cover` / `restored your unfinished
+> post`; earlier batches used `image/png`) — comparing the home page
+> is a false green, home chunks are identical across builds.
+> Remaining: Tony's 5-item batch review → final review → ONE `--prod`
+> on 20 Jan. Suite fresh **473/473 across 20 files** (RUN-21 + RUN-22
 > RAN 29 Dec).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
