@@ -14,6 +14,12 @@ import {
 } from "@/lib/catalog";
 import { imageHash, toWebp, watermarkImage } from "@/lib/images";
 import {
+  clearPostDraft,
+  readPostDraft,
+  writePostPhotos,
+  writePostScalars,
+} from "@/lib/postDraft";
+import {
   CONDITIONS,
   conditionLabel,
   formatPrice,
@@ -37,6 +43,7 @@ const MIN_PHOTOS = 2;
 const MAX_PHOTO_MB = 5;
 
 type PhotoItem = {
+  id: string; // stable key for draft persistence
   file: File;
   hash: string; // "" = could not hash → duplicate check skipped
   preview: string;
@@ -176,13 +183,14 @@ export default function PostPage() {
   const [pack, setPack] = useState<{ size: number; kobo: number } | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
 
-  // Step-4 publish choice (C1 checkout path) — the wizard WAITS for an
-  // explicit pick: nothing preselected, Publish disabled until the
-  // owner actively chooses "post for free" or "⭐ Feature this ad".
-  // Picking free never locks out the promo (the Feature button stays
+  // Step-4 publish choice (C1 checkout path) — Free is PRESELECTED
+  // (Tony, 29 Dec: "when you reach the stage of publish automatic
+  // free post should be selected but still have option to upgrade"),
+  // so Publish works immediately; ⭐ Feature stays one click away and
+  // picking free never locks out the promo (the Feature button stays
   // on My ads / the listing page). The price rides along with the
   // pack price from the public row.
-  const [promo, setPromo] = useState<"free" | "feature" | null>(null);
+  const [promo, setPromo] = useState<"free" | "feature" | null>("free");
   const [featuredKobo, setFeaturedKobo] = useState<number | null>(null);
   // 0018 tiers for the review-page duration dropdown (Tony, 29 Dec:
   // "start with the lowest which is 7 days"). Null until the prices
@@ -246,6 +254,8 @@ export default function PostPage() {
     };
   }, []);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false); // re-entry guard while publishing
+  const [resumed, setResumed] = useState(false); // a saved draft was restored
   const [locating, setLocating] = useState(false);
   const [locMsg, setLocMsg] = useState<string | null>(null);
   const [step, setStep] = useState(0);
@@ -277,6 +287,15 @@ export default function PostPage() {
   const geoTried = useRef(false);
   const statesRef = useRef<string[]>(FALLBACK_STATES);
 
+  // Draft persistence (resume rule): restore attempt finished / was
+  // applied, which category the typed spec values belong to, and the
+  // debounced save timers.
+  const draftReady = useRef(false);
+  const draftApplied = useRef(false);
+  const attrOwner = useRef(FALLBACK_CATEGORIES[0].name);
+  const scalarsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const photosTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const needsCondition = categoryNeedsCondition(categories, category);
   const isRealEstate = isPropertyCategory(categories, category);
   const needsBedrooms =
@@ -301,10 +320,10 @@ export default function PostPage() {
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (!cancelled && data && typeof data.phone === "string") {
-          setProfilePhone(data.phone);
-          setPhone(data.phone);
-        }
+        if (cancelled || !data || typeof data.phone !== "string") return;
+        setProfilePhone(data.phone);
+        // A restored draft's own phone wins over the profile prefill.
+        if (!draftApplied.current) setPhone(data.phone);
       });
     return () => {
       cancelled = true;
@@ -373,12 +392,17 @@ export default function PostPage() {
   // Wave 2 — spec fields follow the chosen category (RUN-22), and the
   // typed values reset with them — they belong to the old category's
   // fields. Pre-RUN-22 the fetch returns null and nothing renders.
+  // A restored draft sets attrOwner to its own category first, so its
+  // saved values survive this run instead of being wiped.
   useEffect(() => {
     let cancelled = false;
     fetchCategoryAttributes(category).then((defs) => {
       if (cancelled) return;
       setAttrDefs(defs);
-      setAttrValues({});
+      if (attrOwner.current !== category) {
+        attrOwner.current = category;
+        setAttrValues({});
+      }
     });
     return () => {
       cancelled = true;
@@ -431,6 +455,189 @@ export default function PostPage() {
     );
   }, [user]);
 
+  // Resume rule (Tony, 29 Dec): an incomplete post is saved and comes
+  // back — fields and photos — while a completed one never does (its
+  // draft is cleared on publish). Restores once per visit; a
+  // "?category=" visit (Post-ad-like-this) starts fresh and leaves the
+  // stored draft alone.
+  useEffect(() => {
+    if (!user || draftReady.current) return;
+    draftReady.current = true;
+    let alive = true;
+    void readPostDraft().then((draft) => {
+      if (!alive || !draft) return;
+      const s = draft.scalars;
+      const hasContent =
+        s.title.trim() !== "" ||
+        s.price.trim() !== "" ||
+        s.description.trim() !== "" ||
+        s.state !== "" ||
+        s.city.trim() !== "" ||
+        draft.photos.length > 0;
+      if (!hasContent) {
+        void clearPostDraft();
+        return;
+      }
+      if (new URLSearchParams(window.location.search).has("category")) {
+        return; // explicit new flow — don't hijack it
+      }
+
+      draftApplied.current = true;
+      stateTouched.current = s.state !== "";
+      attrOwner.current = s.category;
+      setTitle(s.title);
+      setPrice(s.price);
+      setCategory(s.category);
+      setState(s.state);
+      setCity(s.city);
+      setCityOther(s.cityOther);
+      setCondition(s.condition as "" | ConditionValue);
+      setDealType(s.dealType === "swap" ? "swap" : "sale");
+      setPropertyType(s.propertyType);
+      setPurpose(s.purpose);
+      setBedrooms(s.bedrooms);
+      setDescription(s.description);
+      setPhone(s.phone);
+      setPromo(s.promo === "feature" ? "feature" : "free");
+      setPromoDays(s.promoDays === 14 || s.promoDays === 30 ? s.promoDays : 7);
+      setAttrValues(s.attrValues ?? {});
+      setStep(Math.max(0, Math.min(STEPS.length - 1, s.step ?? 0)));
+      setPhotos((prev) => {
+        prev.forEach((p) => URL.revokeObjectURL(p.preview));
+        return draft.photos.map((p) => {
+          const raw = p.file as Blob;
+          return {
+            id: p.id,
+            // File survives the IndexedDB round trip; rebuild defensively
+            // in case storage handed back a plain Blob.
+            file:
+              raw instanceof File
+                ? raw
+                : new File([raw], "photo.jpg", {
+                    type: raw.type || "image/jpeg",
+                  }),
+            hash: p.hash,
+            preview: URL.createObjectURL(raw),
+          };
+        });
+      });
+      setResumed(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [user]);
+
+  // Autosave (debounced): store the in-progress post on every edit and
+  // drop it once there's nothing left to resume. Skipped until the
+  // restore attempt above has run, so a pristine mount can't wipe the
+  // stored draft before it's read.
+  useEffect(() => {
+    if (!draftReady.current || !user) return;
+    const hasContent =
+      title.trim() !== "" ||
+      price.trim() !== "" ||
+      description.trim() !== "" ||
+      photos.length > 0 ||
+      state !== "" ||
+      city.trim() !== "" ||
+      condition !== "" ||
+      propertyType !== "" ||
+      purpose !== "" ||
+      bedrooms !== "" ||
+      Object.values(attrValues).some((v) => v.trim() !== "") ||
+      (phone.trim() !== "" && phone.trim() !== (profilePhone ?? "").trim());
+    if (scalarsTimer.current) clearTimeout(scalarsTimer.current);
+    scalarsTimer.current = setTimeout(() => {
+      if (!hasContent) {
+        void clearPostDraft();
+        return;
+      }
+      void writePostScalars({
+        step,
+        title,
+        price,
+        category,
+        state,
+        city,
+        cityOther,
+        condition,
+        dealType,
+        propertyType,
+        purpose,
+        bedrooms,
+        description,
+        phone,
+        promo: promo === "feature" ? "feature" : "free",
+        promoDays,
+        attrValues,
+      });
+    }, 600);
+    return () => {
+      if (scalarsTimer.current) clearTimeout(scalarsTimer.current);
+    };
+  }, [
+    user,
+    step,
+    title,
+    price,
+    category,
+    state,
+    city,
+    cityOther,
+    condition,
+    dealType,
+    propertyType,
+    purpose,
+    bedrooms,
+    description,
+    phone,
+    profilePhone,
+    promo,
+    promoDays,
+    attrValues,
+    photos,
+  ]);
+
+  // Photos are stored only when the set itself changes — typing never
+  // rewrites the file blobs.
+  useEffect(() => {
+    if (!draftReady.current || !user) return;
+    if (photosTimer.current) clearTimeout(photosTimer.current);
+    photosTimer.current = setTimeout(() => {
+      void writePostPhotos(
+        photos.map((p) => ({ id: p.id, hash: p.hash, file: p.file })),
+      );
+    }, 600);
+    return () => {
+      if (photosTimer.current) clearTimeout(photosTimer.current);
+    };
+  }, [user, photos]);
+
+  // Browser back/forward can restore this page from the bfcache with
+  // the publish button frozen mid-flight — always come back usable.
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      busyRef.current = false;
+      setBusy(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  // Don't let a refresh or tab close silently eat an upload that's
+  // mid-publish (the browser asks first).
+  useEffect(() => {
+    if (!busy) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [busy]);
+
   async function onPhotosChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
@@ -478,7 +685,12 @@ export default function PostPage() {
         hash = ""; // couldn't hash → no duplicate check for this file
       }
 
-      added.push({ file, hash, preview: URL.createObjectURL(file) });
+      added.push({
+        id: crypto.randomUUID(),
+        file,
+        hash,
+        preview: URL.createObjectURL(file),
+      });
     }
 
     setPhotos((p) => [...p, ...added]);
@@ -501,6 +713,18 @@ export default function PostPage() {
     });
     setError(null);
     setNotice(null);
+  }
+
+  // Cover choice (Tony, 29 Dec): any photo can become the cover —
+  // moving it to the front, which is what publish stores first.
+  function makeCover(index: number) {
+    if (index <= 0) return;
+    setPhotos((p) => {
+      const next = [...p];
+      const [chosen] = next.splice(index, 1);
+      next.unshift(chosen);
+      return next;
+    });
   }
 
   function validateStep(s: number): string | null {
@@ -602,6 +826,52 @@ export default function PostPage() {
     scrollTop();
   }
 
+  // Wipes the wizard back to a fresh post (resume banner included).
+  function resetWizard() {
+    const freshCategory = categories[0]?.name ?? FALLBACK_CATEGORIES[0].name;
+    for (const p of photos) URL.revokeObjectURL(p.preview);
+    setTitle("");
+    setPrice("");
+    setCategory(freshCategory);
+    setState("");
+    setCity("");
+    setCityOther(false);
+    setCondition("");
+    setDealType("sale");
+    setPropertyType("");
+    setPurpose("");
+    setBedrooms("");
+    setDescription("");
+    setPhotos([]);
+    setPhone(profilePhone ?? "");
+    setPromo("free");
+    setPromoDays(7);
+    setAttrValues({});
+    attrOwner.current = freshCategory;
+    setStep(0);
+    setError(null);
+    setNotice(null);
+    setResumed(false);
+    stateTouched.current = false;
+  }
+
+  // Completed post → nothing carries over (Tony's rule): clear the
+  // wizard AND the stored draft BEFORE any navigation, so a restored
+  // back-page can never show a stuck "Publishing…" form again.
+  function finishPublish() {
+    busyRef.current = false;
+    setBusy(false);
+    resetWizard();
+    void clearPostDraft();
+  }
+
+  // Resume banner action — throw the saved draft away and start clean.
+  function startOver() {
+    resetWizard();
+    void clearPostDraft();
+    scrollTop();
+  }
+
   // C2 — pay the category's posting fee, then come back to this form.
   async function payFee() {
     setGateBusy(true);
@@ -638,12 +908,13 @@ export default function PostPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
+    if (busyRef.current) return; // re-entry guard (double Enter / button spam)
     setError(null);
     setNotice(null);
 
-    // The publish choice is required — nothing goes out until the owner
-    // has actively picked free or ⭐ Feature (defence in depth: the
-    // Publish button is already disabled until they do).
+    // The publish choice is required — Free is preselected, but
+    // nothing goes out unless a choice exists (defence in depth
+    // behind the Publish button).
     if (!promo) {
       setError(
         "Pick how you want to publish: Post for free or ⭐ Feature this ad.",
@@ -726,6 +997,7 @@ export default function PostPage() {
     }
 
     setBusy(true);
+    busyRef.current = true;
     try {
       // Watermark every photo, then compress it for low-data mode (0026):
       // WebP at ~q0.8 capped to 1600px — ~80% smaller than the phone
@@ -854,13 +1126,20 @@ export default function PostPage() {
           ...(featuredTiers ? { days: promoDays } : {}),
           returnTo: "/my-ads",
         });
-        if (promo.status === "checkout") return; // navigating to /pay now
+        if (promo.status === "checkout") {
+          // The ad is live — wipe the form + draft before the redirect
+          // so a back-button can never resurrect it mid-"Publishing…".
+          finishPublish();
+          return; // navigating to /pay now
+        }
       }
 
+      finishPublish();
       router.push("/my-ads");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -966,6 +1245,21 @@ export default function PostPage() {
           {notice && (
             <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               {notice}
+            </div>
+          )}
+          {resumed && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+              <span>
+                📋 We restored your unfinished post — pick up where you left
+                off.
+              </span>
+              <button
+                type="button"
+                onClick={startOver}
+                className="btn btn-ghost shrink-0 py-1.5 text-xs"
+              >
+                Start over
+              </button>
             </div>
           )}
 
@@ -1372,7 +1666,8 @@ export default function PostPage() {
                   <h2 className="text-lg font-bold tracking-tight">Add photos</h2>
                   <p className="mt-0.5 text-sm text-zinc-500">
                     Upload at least {MIN_PHOTOS} photos, up to {MAX_PHOTOS}.
-                    The first photo is your cover image.
+                    The first photo is your cover — tap ⭐ Make cover on any
+                    photo to change it.
                   </p>
                 </div>
 
@@ -1417,10 +1712,19 @@ export default function PostPage() {
                         >
                           ✕
                         </button>
-                        {i === 0 && (
+                        {i === 0 ? (
                           <span className="absolute bottom-1.5 left-1.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow">
                             Cover
                           </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => makeCover(i)}
+                            aria-label={`Make photo ${i + 1} the cover`}
+                            className="absolute bottom-1.5 left-1.5 rounded-full bg-zinc-900/75 px-2 py-0.5 text-[10px] font-semibold text-white shadow backdrop-blur hover:bg-zinc-900"
+                          >
+                            ⭐ Make cover
+                          </button>
                         )}
                       </li>
                     ))}
@@ -1802,7 +2106,8 @@ export default function PostPage() {
                 <button
                   type="button"
                   onClick={goNext}
-                  className="btn btn-primary px-6"
+                  disabled={busy}
+                  className="btn btn-primary px-6 disabled:opacity-60"
                 >
                   Continue →
                 </button>

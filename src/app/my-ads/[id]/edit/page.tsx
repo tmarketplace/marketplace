@@ -75,6 +75,10 @@ function EditAdContent() {
   const [originalPaths, setOriginalPaths] = useState<string[]>([]);
   const [keptPaths, setKeptPaths] = useState<string[]>([]);
   const [newPhotos, setNewPhotos] = useState<PhotoItem[]>([]);
+  // Cover choice (Tony, 29 Dec): index into newPhotos that should lead
+  // the saved order (null = keptPaths[0], or newPhotos[0] when nothing
+  // is kept). image_path = finalPaths[0].
+  const [newCoverIdx, setNewCoverIdx] = useState<number | null>(null);
 
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
@@ -112,6 +116,7 @@ function EditAdContent() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false); // re-entry guard while saving
   const [status, setStatus] = useState<"loading" | "ready" | "missing">(
     "loading",
   );
@@ -131,6 +136,31 @@ function EditAdContent() {
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  // Browser back/forward can restore this page from the bfcache with
+  // the save button frozen as "Saving…" — always come back usable
+  // (same fix as the post page, 29 Dec).
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      busyRef.current = false;
+      setBusy(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  // Don't let a refresh or tab close silently eat photo uploads that
+  // are mid-save (the browser asks first).
+  useEffect(() => {
+    if (!busy) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [busy]);
 
   // Wave 2 — prefill the contact phone from the profile (RUN-21).
   // Pre-RUN-21 the column doesn't exist and this silently no-ops.
@@ -352,13 +382,37 @@ function EditAdContent() {
       URL.revokeObjectURL(p[index].preview);
       return p.filter((_, i) => i !== index);
     });
+    setNewCoverIdx((c) => {
+      if (c === null) return null;
+      if (c === index) return null; // the cover itself went away
+      return c > index ? c - 1 : c; // the rest shifted left
+    });
     setError(null);
     setNotice(null);
+  }
+
+  // Cover choice: any photo on the ad can be it — existing ones reorder
+  // keptPaths, new ones pin themselves to the front of the saved order.
+  function makeCoverKept(index: number) {
+    if (index < 0) return;
+    setKeptPaths((p) => {
+      const next = [...p];
+      const [chosen] = next.splice(index, 1);
+      next.unshift(chosen);
+      return next;
+    });
+    setNewCoverIdx(null); // kept photos lead the order again
+  }
+
+  function makeCoverNew(index: number) {
+    if (index < 0) return;
+    setNewCoverIdx(index);
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!user || !existing) return;
+    if (busyRef.current) return; // re-entry guard (double Enter / button spam)
     setError(null);
     setNotice(null);
 
@@ -439,6 +493,7 @@ function EditAdContent() {
     }
 
     setBusy(true);
+    busyRef.current = true;
     try {
       // Watermark + compress the NEW photos for low-data mode (0026):
       // WebP at ~q0.8 capped to 1600px — existing ones stay as they are.
@@ -469,7 +524,17 @@ function EditAdContent() {
         uploaded.push(path);
       }
 
-      const finalPaths = [...keptPaths, ...uploaded];
+      // Cover: a pinned new photo leads the saved order (image_path =
+      // finalPaths[0]); everything else keeps its relative place.
+      const lead =
+        newCoverIdx !== null && uploaded.length > 0
+          ? [uploaded[Math.min(newCoverIdx, uploaded.length - 1)]]
+          : [];
+      const finalPaths = [
+        ...lead,
+        ...keptPaths,
+        ...uploaded.filter((p) => !lead.includes(p)),
+      ];
       const location = `${city.trim()}, ${state}`;
 
       const payload = {
@@ -568,10 +633,15 @@ function EditAdContent() {
         await supabase.storage.from("listing-images").remove(removed);
       }
 
+      // Saved — drop the frozen "Saving…" state BEFORE navigating so
+      // a back-button can never restore it (same fix as the post page).
+      busyRef.current = false;
+      setBusy(false);
       router.push("/my-ads");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -941,7 +1011,8 @@ function EditAdContent() {
             </span>
           </p>
           <p className="mt-0.5 text-xs text-zinc-500">
-            First photo = cover. New photos are watermarked with{" "}
+            Tap ⭐ Make cover on any photo to choose the cover. New photos
+            are watermarked with{" "}
             <strong>Tonlists</strong>, and any picture uploaded before — by you
             or anyone else — is rejected.
           </p>
@@ -973,10 +1044,19 @@ function EditAdContent() {
                 >
                   ✕
                 </button>
-                {i === 0 && (
+                {i === 0 && newCoverIdx === null ? (
                   <span className="absolute bottom-1 left-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                     Cover
                   </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => makeCoverKept(i)}
+                    aria-label={`Make existing photo ${i + 1} the cover`}
+                    className="absolute bottom-1 left-1 rounded bg-zinc-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-zinc-900"
+                  >
+                    ⭐ Make cover
+                  </button>
                 )}
               </li>
             ))}
@@ -996,10 +1076,22 @@ function EditAdContent() {
                 >
                   ✕
                 </button>
-                {keptPaths.length === 0 && i === 0 && (
+                {newCoverIdx === i ||
+                (newCoverIdx === null &&
+                  keptPaths.length === 0 &&
+                  i === 0) ? (
                   <span className="absolute bottom-1 left-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                     Cover
                   </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => makeCoverNew(i)}
+                    aria-label={`Make new photo ${i + 1} the cover`}
+                    className="absolute bottom-1 left-1 rounded bg-zinc-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-zinc-900"
+                  >
+                    ⭐ Make cover
+                  </button>
                 )}
               </li>
             ))}
