@@ -46,8 +46,21 @@
 > the /post chunk, `order-3 md:mt-8` on ad pages; /listings still 200
 > with no error box pre-RUN-25. **THE WHOLE 6-PART BATCH IS ON DRAFT
 > `6b34c226` (alias verified) — ALL 5 PHASES DONE.** Gates each phase:
-> tsc 0 · build green · eslint 8 · suite **473/473**. Remaining:
-> Tony runs RUN-23…26 → reviews the draft → ONE `--prod` on 20 Jan.
+> tsc 0 · build green · eslint 8 · suite **473/473**.
+> **30 Dec — RUN-23…26 applied by Tony** (12 attr seeds · price_type +
+> is_official_store · 9 categories w/ M&SG@3 + 46 subs · buy_for_me
+> table) **and review round 1** on draft `6b34e05b` (commit `9c30229`):
+> one Specs block (the pills) above the Description with the duplicate
+> Specifications table removed, DOM-order layout so the buy actions sit
+> right under the picture, Brand pill links to `/listings?q=…` (tap
+> Apple → all Apple ads), report link contrast up (it was already under
+> Safety tips — hidden on your own ads by design). Data fixes applied
+> directly: iPhone 18 Brand "Iphone"→"Apple", M&SG's second Condition
+> attribute dropped (site-wide Condition is the only one), 3 junk ads
+> deleted (mkj / walking tlaking / "Your number one smartphone").
+> Suite now **472/472, 0 failed** — 473 minus the Bauchi deep-link
+> check, which retired with "walking tlaking" (Bauchi's only ad).
+> Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3
