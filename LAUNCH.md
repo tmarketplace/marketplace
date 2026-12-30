@@ -7,8 +7,37 @@
 
 ## 0. 📍 Where we are — RESUME HERE
 
-> **Latest (29 Dec): 5-ITEM FIX BATCH ON THE DRAFT (deploy
-> `6b345d11`, commit `a6da979`) — awaiting Tony's review; all 3
+> **Latest (29 Dec): 6-PART LISTING/TRUST BATCH — Phase 1 + Phase 2
+> done, Phases 3–5 next.** Phase 1: **RUN-23…RUN-26 written +
+> parse-checked on the Desktop, AWAITING TONY to run them in Supabase,
+> in order** — RUN-23 spec fields (12: phones/electronics/music), RUN-24
+> `listings.price_type` + `profiles.is_official_store` (Tony's account
+> flagged), RUN-25 **Music & Studio Gear** category + homepage order +
+> `subcategories` table with 46 seeds + `listings.subcategory`, RUN-26
+> `buy_for_me_requests`. Phase 2 is on the draft (**deploy
+> `6b34b397`, commit `7124a45`**): model-aware market price —
+> "💰 Market price for this model" via new `sameModel()` /
+> `computeModelPriceStats()` in `src/lib/listings.ts` (title-token
+> containment with trim-word guards so iPhone 5s never mixes with 13
+> Pro Max, accessories excluded, nationwide, sale ads only, line hidden
+> below **3** matches; the old state-wide category line is gone), spec
+> pills right under the price, 💬 Negotiable / 🔒 Fixed price pill
+> beside the price, ✅ Tonlists Direct badge + "Verified & Fulfilled by
+> Tonlists" note (ad page, cards via `attachSellers`, seller profile —
+> each with a pre-RUN-24 fallback), Description + Specifications moved
+> under the picture on desktop (`contents md:block` + `order`, mobile
+> flow unchanged), Report parked directly under Safety tips, breadcrumb
+> gains the subcategory. Draft markers verified: `mt-3 flex-wrap` price
+> row + `order-3 md:mt-8`; Negotiable pill / sub crumb / market line
+> appear once RUN-24/25 have run and data qualifies. Gates: tsc 0 ·
+> build green · eslint 8 · suite **473/473**. Remaining: Phase 3
+> post/edit forms (subcategory dropdown + price-type selector), Phase 4
+> browse/nav (sub pills, 🔎 Buy For Me, music icon), Phase 5 analytics
+> (view dedupe, lead beacon, My Ads label) → Tony reviews → ONE
+> `--prod` on 20 Jan.
+>
+> **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
+> by Tony ("wow it perfect now thank you").** All 3
 > Beat Jiji waves + the upload fix are already on the same draft.** Tony approved a 3-wave Jiji-parity push (all before the
 > 20 Jan promote, riding the same single `--prod`) plus four decisions:
 > optional seller phone, public view counts, restyle the two existing
@@ -92,11 +121,12 @@
 > code once because of this). Verify aliases by fetching a page whose
 > code actually changed (e.g. `/post` must serve a chunk with the
 > LATEST marker — currently `Make cover` / `restored your unfinished
-> post`; earlier batches used `image/png`) — comparing the home page
+> post`; listing pages → `order-3 md:mt-8` / `Market price for this
+> model`; earlier batches used `image/png`) — comparing the home page
 > is a false green, home chunks are identical across builds.
-> Remaining: Tony's 5-item batch review → final review → ONE `--prod`
-> on 20 Jan. Suite fresh **473/473 across 20 files** (RUN-21 + RUN-22
-> RAN 29 Dec).
+> Remaining: Phases 3–5 of the 6-part batch → Tony's review → ONE
+> `--prod` on 20 Jan. Suite fresh **473/473** (RUN-21 + RUN-22 RAN
+> 29 Dec; RUN-23…RUN-26 pending Tony).
 
 **Status: Phases A, B, D, E, Phase 1 (Admin Foundation), Phase 2
 (Marketplace Administration), Phase 3 (Categories & Locations) AND the
