@@ -27,20 +27,27 @@
 > each with a pre-RUN-24 fallback), Description + Specifications moved
 > under the picture on desktop (`contents md:block` + `order`, mobile
 > flow unchanged), Report parked directly under Safety tips, breadcrumb
-> gains the subcategory. **Phase 3 (deploy `6b34bac7`, commit
-> `5e15115`):** both forms — required Subcategory dropdown on /post
-> (only for categories that have rows, clears itself on a category
-> switch, rides the resume draft), optional with a None option on the
-> edit form, and the 💬 Negotiable / 🔒 Fixed price selector
-> (preselected Negotiable, hidden for swaps) saved as `price_type`
-> with the pre-RUN legacy fallback. Draft markers verified: `mt-3
-> flex-wrap` price row + `order-3 md:mt-8` (Phase 2) and `Price type`
-> in the /post chunk (Phase 3); Negotiable pill / sub crumb / market
-> line appear once RUN-24/25 have run and data qualifies. Gates each
-> phase: tsc 0 · build green · eslint 8 · suite **473/473**.
-> Remaining: Phase 4 browse/nav (sub pills, 🔎 Buy For Me, music
-> icon), Phase 5 analytics (view dedupe, lead beacon, My Ads label) →
-> Tony reviews → ONE `--prod` on 20 Jan.
+> gains the subcategory. **Phases 3–5 (Phase 3 deploy `6b34bac7`
+> commit `5e15115`; Phases 4+5 deploy `6b34c226` commit `310c177`):**
+> both forms gained the Subcategory dropdown (required on /post when
+> the category has rows, optional "None" on the edit form) and the 💬
+> Negotiable / 🔒 Fixed price selector (preselected Negotiable, hidden
+> for swaps) riding the resume draft; /listings gained the subcategory
+> pill row (`?category=&sub=`, removable chip, both filter forms keep
+> it, pre-RUN-25 retry drops only the sub filter); 🔎 Buy For Me sits
+> in the desktop nav + mobile menu → modal → best-effort insert into
+> `buy_for_me_requests` (anon allowed by RUN-26) → always opens
+> `wa.me/2348074444607` with the details; 🎧 icon for Music & Studio
+> Gear; ViewTracker now dedupes by sessionStorage (one view per
+> session per ad); the ShowContact reveal fires the `kind:"click"`
+> lead beacon; My ads shows "👁️ N views · 📞 N leads". Markers
+> verified on the final deploy: `Buy For Me` in the HTML,
+> `buy_for_me_requests` + `tonlists.track.` chunks, `Price type` in
+> the /post chunk, `order-3 md:mt-8` on ad pages; /listings still 200
+> with no error box pre-RUN-25. **THE WHOLE 6-PART BATCH IS ON DRAFT
+> `6b34c226` (alias verified) — ALL 5 PHASES DONE.** Gates each phase:
+> tsc 0 · build green · eslint 8 · suite **473/473**. Remaining:
+> Tony runs RUN-23…26 → reviews the draft → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3
