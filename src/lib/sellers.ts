@@ -15,10 +15,26 @@ export async function attachSellers<
 >(rows: T[]): Promise<T[]> {
   if (rows.length === 0) return rows;
   const ids = [...new Set(rows.map((r) => r.user_id))];
-  const { data } = await supabase
+  // is_official_store (RUN-24) drives the "Tonlists Direct" card badge;
+  // if that column isn't there yet, retry without it so the trust line
+  // survives either way.
+  let data: {
+    id: string;
+    full_name: string | null;
+    verified: boolean | null;
+    created_at: string | null;
+    is_official_store?: boolean | null;
+  }[] | null;
+  ({ data } = await supabase
     .from("profiles")
-    .select("id, full_name, verified, created_at")
-    .in("id", ids);
+    .select("id, full_name, verified, created_at, is_official_store")
+    .in("id", ids));
+  if (data == null) {
+    ({ data } = await supabase
+      .from("profiles")
+      .select("id, full_name, verified, created_at")
+      .in("id", ids));
+  }
   if (data == null) return rows; // lookup miss → cards skip the line
   const byId = new Map<string, Listing["seller"]>(
     data.map((p) => [p.id as string, p as Listing["seller"]]),

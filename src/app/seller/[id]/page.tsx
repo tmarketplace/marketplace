@@ -20,6 +20,8 @@ type Seller = {
   created_at: string;
   /** 0022 — absent until RUN-15 has run ("not tracked yet"). */
   views_count?: number | null;
+  /** RUN-24 — absent until it has run ("not an official store"). */
+  is_official_store?: boolean | null;
 };
 
 async function getSeller(id: string): Promise<Seller | null> {
@@ -27,9 +29,17 @@ async function getSeller(id: string): Promise<Seller | null> {
   // (0011), so a seller can never badge themselves.
   let { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, verified, created_at, views_count")
+    .select("id, full_name, verified, created_at, views_count, is_official_store")
     .eq("id", id)
     .maybeSingle();
+  if (error && /is_official_store/i.test(error.message)) {
+    // RUN-24 not run yet — drop the badge column, keep the rest
+    ({ data, error } = await supabase
+      .from("profiles")
+      .select("id, full_name, verified, created_at, views_count")
+      .eq("id", id)
+      .maybeSingle());
+  }
   if (error && /views_count/i.test(error.message)) {
     // 0022 not run yet — the profile page must still render
     ({ data, error } = await supabase
@@ -223,6 +233,12 @@ async function SellerContent({
                 ✓ Verified
               </span>
             )}
+            {/* RUN-24 — official store badge (owner's account only) */}
+            {seller.is_official_store && (
+              <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                ✅ Tonlists Direct
+              </span>
+            )}
             {isPro && (
               <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
                 ⭐ Pro seller
@@ -266,6 +282,15 @@ async function SellerContent({
           {seller.verified && (
             <p className="mt-1.5 text-xs text-emerald-700">
               Verified by the Tonlists team — their identity has been checked.
+            </p>
+          )}
+          {/* RUN-24 — the fulfillment promise for official-store sellers */}
+          {seller.is_official_store && (
+            <p className="mt-1.5 text-xs text-emerald-700">
+              <span className="font-semibold">
+                Verified &amp; Fulfilled by Tonlists
+              </span>{" "}
+              — physically inspected and tested for quality before dispatch.
             </p>
           )}
         </div>

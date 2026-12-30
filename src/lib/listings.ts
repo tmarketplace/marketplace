@@ -19,6 +19,10 @@ export type Listing = {
   created_at: string;
   featured_until?: string | null;
   top_until?: string | null;
+  /** RUN-24 — 'negotiable' (the default) | 'fixed'; absent pre-RUN-24. */
+  price_type?: "negotiable" | "fixed" | null;
+  /** RUN-25 — browse subcategory ("Smartphones"); null = listed under All. */
+  subcategory?: string | null;
   /** 0021 — absent until RUN-14 has run ("not tracked yet"). */
   views_count?: number | null;
   clicks_count?: number | null;
@@ -30,6 +34,8 @@ export type Listing = {
     full_name?: string | null;
     verified?: boolean | null;
     created_at?: string | null;
+    /** RUN-24 — the owner's store account → "Tonlists Direct" badge. */
+    is_official_store?: boolean | null;
   } | null;
 };
 
@@ -229,4 +235,121 @@ export function computePriceStats(values: number[]): {
   const median =
     prices.length % 2 ? prices[mid] : Math.round((prices[mid - 1] + prices[mid]) / 2);
   return { min, max, median, count: prices.length };
+}
+
+// ---------------------------------------------------------------------------
+// Market price for this MODEL (Tony, 29 Dec) — ad pages must never mix
+// "iPhone 5s" money with "iPhone 13 Pro Max" money the way a category-wide
+// range does. Two ads count as the same model when, after stripping noise
+// words (marketing, colour, storage), the SMALLER token set fits inside the
+// bigger one and the extras aren't trim words (Pro/Max/Slim/…).
+// ---------------------------------------------------------------------------
+
+/** Words that carry no model information in a title. */
+const MODEL_STOPWORDS = new Set([
+  // marketing / grade
+  "unlocked", "sealed", "new", "original", "official", "genuine", "for",
+  "sale", "sell", "selling", "cheap", "best", "price", "naira", "negotiable",
+  "urgent", "available", "quality", "brand", "grade", "condition",
+  // country / provenance
+  "uk", "usa", "foreign", "locally", "used",
+  // fillers
+  "the", "a", "an", "of", "in", "on", "at", "to", "my", "your", "one",
+  "number", "with", "and", "or", "is", "it", "this", "that",
+  // colours
+  "black", "white", "blue", "red", "green", "gold", "silver", "grey", "gray",
+  "pink", "purple", "yellow", "orange", "navy", "cream", "beige", "brown",
+  "starlight", "midnight", "sky",
+]);
+
+/** Storage sizes are spec, not model ("128GB", "1TB"). */
+const STORAGE_RE = /^\d+(\.\d+)?(gb|tb|mb)$/;
+
+/** Trim levels mean a DIFFERENT product at a different price. */
+const TRIM_WORDS = new Set([
+  "pro", "max", "plus", "ultra", "mini", "se", "lite", "prime", "turbo",
+  "edition", "fe", "air", "slim", "fold", "flip", "promax",
+]);
+
+/** Extras like "5G" are the same model; "13" or "v600am" are not. */
+const BENIGN_EXTRA_DIGITS = /^(2|3|4|5)g$/;
+
+/** Accessories name the model too but never set its market price. */
+const ACCESSORY_RE =
+  /\b(case|cover|charger|charging|cable|adapter|protector|tempered|glass|skin|pouch|holder|stand|replacement|parts|part|battery|screen|film)\b/;
+
+/** Split a title into model-bearing tokens (noise already dropped). */
+function titleTokens(title: string): { digits: string[]; words: string[] } {
+  const raw = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const digits: string[] = [];
+  const words: string[] = [];
+  for (const t of raw) {
+    if (MODEL_STOPWORDS.has(t)) continue;
+    if (STORAGE_RE.test(t)) continue;
+    if (/\d/.test(t)) digits.push(t);
+    else words.push(t);
+  }
+  return { digits, words };
+}
+
+/** true when every token of `small` sits inside `big` (extras must not
+ *  change the product — no trim words, no unknown model codes). */
+function fitsInside(
+  small: { digits: string[]; words: string[] },
+  big: { digits: string[]; words: string[] },
+): boolean {
+  if (!small.words.every((w) => big.words.includes(w))) return false;
+  if (!small.digits.every((d) => big.digits.includes(d))) return false;
+  const extraWords = big.words.filter((w) => !small.words.includes(w));
+  if (extraWords.some((w) => TRIM_WORDS.has(w))) return false;
+  const extraDigits = big.digits.filter((d) => !small.digits.includes(d));
+  return extraDigits.every((d) => BENIGN_EXTRA_DIGITS.test(d));
+}
+
+/** Do two ad titles describe the same model? */
+export function sameModel(a: string, b: string): boolean {
+  const aLow = a.toLowerCase();
+  const bLow = b.toLowerCase();
+  // An accessory (case, battery, stand…) is priced by itself, never by
+  // the model it names — and neither is a title with nothing to match.
+  if (ACCESSORY_RE.test(aLow) || ACCESSORY_RE.test(bLow)) return false;
+  const A = titleTokens(a);
+  const B = titleTokens(b);
+  if (A.digits.length + A.words.length === 0) return false;
+  if (B.digits.length + B.words.length === 0) return false;
+
+  if (A.digits.length > 0 || B.digits.length > 0) {
+    // At least one side names a model number — the other must repeat it.
+    return fitsInside(A, B) || fitsInside(B, A);
+  }
+  // No numbers anywhere (rare): fall back to a strong word overlap.
+  const shared = A.words.filter((w) => B.words.includes(w));
+  const shortest = Math.min(A.words.length, B.words.length);
+  return shared.length >= 2 && shared.length >= Math.ceil(shortest * 0.6);
+}
+
+/**
+ * Market price for the CURRENT ad's model (Tony, 29 Dec): only same-model,
+ * nationwide sale ads count, and the line stays hidden below 3 matches —
+ * "few ads" is not a market. Swap ads never get here (no cash to quote).
+ */
+export function computeModelPriceStats(
+  currentTitle: string,
+  rows: { title?: string | null; price: number }[],
+): {
+  min: number;
+  max: number;
+  median: number;
+  count: number;
+} | null {
+  const prices = rows
+    .filter((r) => sameModel(currentTitle, r.title ?? ""))
+    .map((r) => Number(r.price));
+  if (prices.length < 3) return null;
+  return computePriceStats(prices);
 }

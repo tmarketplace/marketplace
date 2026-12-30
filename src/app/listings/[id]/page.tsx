@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
-import { conditionLabel, computePriceStats, formatPrice, isFeatured, isTop, listingImages, memberTenure, normalizeCondition, priceLabel, propertySpecs, timeAgo } from "@/lib/listings";
+import { conditionLabel, computeModelPriceStats, computePriceStats, formatPrice, isFeatured, isTop, listingImages, memberTenure, normalizeCondition, priceLabel, propertySpecs, timeAgo } from "@/lib/listings";
 import { attachSellers } from "@/lib/sellers";
 import { fetchCategoryAttributes, fetchListingValues, type SpecRow } from "@/lib/attributes";
 import ChatButton from "@/components/ChatButton";
@@ -106,13 +106,21 @@ async function ListingContent({
 
   // Seller identity for the lightweight seller profile card — profiles are
   // publicly readable, and `verified` is set only by staff (0011_user_admin.sql).
-  // Wave 2 adds `phone` (RUN-21): if the column isn't there yet, retry
-  // without it — the seller card must never break over a missing field.
+  // RUN-21 adds `phone` and RUN-24 adds `is_official_store`: if a column
+  // isn't there yet, retry one step leaner — the seller card must never
+  // break over a missing field.
   let { data: seller, error: sellerErr } = await supabase
     .from("profiles")
-    .select("full_name, verified, created_at, phone")
+    .select("full_name, verified, created_at, phone, is_official_store")
     .eq("id", listing.user_id)
     .maybeSingle();
+  if (sellerErr && /phone|is_official_store/i.test(sellerErr.message)) {
+    ({ data: seller, error: sellerErr } = await supabase
+      .from("profiles")
+      .select("full_name, verified, created_at, phone")
+      .eq("id", listing.user_id)
+      .maybeSingle());
+  }
   if (sellerErr && /phone/i.test(sellerErr.message)) {
     ({ data: seller, error: sellerErr } = await supabase
       .from("profiles")
@@ -193,21 +201,25 @@ async function ListingContent({
   const stateLabel =
     locationParts.length > 1 ? locationParts[locationParts.length - 1] : null;
 
-  // Wave 2 — market price for this category in this state: the same
-  // math as the /listings price guide (shared computePriceStats).
-  // Swap ads ask for an item, not money — no line for them.
+  // Market price for this MODEL (Tony, 29 Dec): same category, sale ads,
+  // NATIONWIDE (no state filter) — then only titles that resolve to the
+  // same model count (src/lib/listings.ts sameModel), and the line stays
+  // hidden below 3 matches. Swap ads ask for an item, not money.
   let market: ReturnType<typeof computePriceStats> = null;
   if (!isSwap) {
-    let marketQ = supabase
+    const { data: marketRows } = await supabase
       .from("listings")
-      .select("price")
+      .select("title, price")
       .eq("status", "active")
       .eq("category", listing.category)
+      .eq("deal_type", "sale")
+      .or("purpose.is.null,purpose.eq.sale")
       .neq("id", listing.id)
       .not("price", "is", null);
-    if (stateLabel) marketQ = marketQ.ilike("location", `%${stateLabel}%`);
-    const { data: marketRows } = await marketQ;
-    market = computePriceStats((marketRows ?? []).map((r) => Number(r.price)));
+    market = computeModelPriceStats(
+      listing.title,
+      (marketRows ?? []).map((r) => ({ title: r.title, price: Number(r.price) })),
+    );
   }
 
   const priceBlock = isSwap ? (
@@ -261,6 +273,20 @@ async function ListingContent({
         >
           {listing.category}
         </Link>
+        {/* RUN-25 — subcategory crumb (null for pre-subcategory ads) */}
+        {listing.subcategory && (
+          <>
+            <span aria-hidden className="text-zinc-300">
+              ›
+            </span>
+            <Link
+              href={`/listings?category=${encodeURIComponent(listing.category)}&sub=${encodeURIComponent(listing.subcategory)}`}
+              className="shrink-0 font-medium hover:text-emerald-700"
+            >
+              {listing.subcategory}
+            </Link>
+          </>
+        )}
         <span aria-hidden className="text-zinc-300">
           ›
         </span>
@@ -268,9 +294,34 @@ async function ListingContent({
       </nav>
 
       <div className="grid gap-8 md:grid-cols-2">
-        <ImageGallery images={images} alt={listing.title} />
+        {/* Layout (29 Dec): desktop = picture on the left with the
+            description + specs under it; mobile = the wrapper is
+            display:contents so `order` gives the natural phone flow —
+            picture → details → description → specs. */}
+        <div className="contents md:block">
+          <div className="order-1">
+            <ImageGallery images={images} alt={listing.title} />
+          </div>
 
-        <div>
+          <div className="order-3 md:mt-8">
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <h2 className="text-lg font-bold tracking-tight">Description</h2>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
+                {listing.description || "No description provided."}
+              </p>
+            </div>
+          </div>
+
+          {/* Wave 2 — Specifications (RUN-22); wrapper skipped when the
+              ad has no values so no stray gap appears. */}
+          {specRows.length > 0 && (
+            <div className="order-4 md:mt-6">
+              <SpecTable rows={specRows} />
+            </div>
+          )}
+        </div>
+
+        <div className="order-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               {listing.category}
@@ -332,14 +383,47 @@ async function ListingContent({
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl">
             {listing.title}
           </h1>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight text-emerald-700 sm:text-4xl">
-            {priceBlock}
-          </p>
-          {/* Wave 2 — what the market asks in this state (same math
-              as the /listings price guide). */}
+          {/* RUN-24 — the price with its Negotiable/Fixed pill beside it
+              (preselected Negotiable on the post form; hidden for swaps) */}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <p className="text-3xl font-extrabold tracking-tight text-emerald-700 sm:text-4xl">
+              {priceBlock}
+            </p>
+            {!isSwap &&
+              (listing.price_type === "negotiable" ||
+                listing.price_type === "fixed") && (
+                <span
+                  className={`inline-block rounded-full border px-3 py-1 text-xs font-semibold ${
+                    listing.price_type === "fixed"
+                      ? "border-zinc-300 bg-zinc-100 text-zinc-700"
+                      : "border-amber-200 bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {listing.price_type === "fixed"
+                    ? "🔒 Fixed price"
+                    : "💬 Negotiable"}
+                </span>
+              )}
+          </div>
+          {/* RUN-23 — quick spec pills right under the price */}
+          {specRows.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {specRows.map((r) => (
+                <span
+                  key={r.label}
+                  className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-700"
+                >
+                  {r.label}:{" "}
+                  <span className="font-semibold text-zinc-900">{r.value}</span>
+                </span>
+              ))}
+            </div>
+          )}
+          {/* Market price for this MODEL (same-model ads, nationwide,
+              ≥3 matches — see computeModelPriceStats). */}
           {market && (
             <p className="mt-1.5 text-xs text-zinc-500 sm:text-sm">
-              💰 Market price{stateLabel ? ` in ${stateLabel}` : ""}:{" "}
+              💰 Market price for this model:{" "}
               <span className="font-semibold text-zinc-700">
                 {formatPrice(market.min)} – {formatPrice(market.max)}
               </span>{" "}
@@ -391,6 +475,12 @@ async function ListingContent({
                     ✓ Verified
                   </span>
                 )}
+                {/* RUN-24 — official store badge (owner's account only) */}
+                {seller?.is_official_store && (
+                  <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white">
+                    ✅ Tonlists Direct
+                  </span>
+                )}
                 {isPro && (
                   <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
                     ⭐ Pro seller
@@ -420,6 +510,17 @@ async function ListingContent({
               View profile →
             </span>
           </Link>
+
+          {/* RUN-24 — the fulfillment promise, only on official-store
+              listings (Tony's own ads, flagged in RUN-24) */}
+          {seller?.is_official_store && (
+            <p className="mt-2 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs leading-relaxed text-emerald-900">
+              <span className="font-semibold">
+                Verified &amp; Fulfilled by Tonlists
+              </span>{" "}
+              — physically inspected and tested for quality before dispatch.
+            </p>
+          )}
 
           {/* Wave 2 — "Show contact": only for sellers who gave a
               phone (RUN-21); no phone means chat-only as before. */}
@@ -466,6 +567,10 @@ async function ListingContent({
             </ul>
           </div>
 
+          {/* RUN-4 — flag the ad, parked right under the safety tips
+              (Tony, 29 Dec: where buyers look when something's off) */}
+          <ReportButton listingId={listing.id} sellerId={listing.user_id} />
+
           {/* 0023 — save for later + share */}
           <div className="mt-4 space-y-3">
             <SaveButton listingId={listing.id} />
@@ -474,8 +579,6 @@ async function ListingContent({
               path={`/listings/${listing.id}`}
             />
           </div>
-
-          <ReportButton listingId={listing.id} sellerId={listing.user_id} />
         </div>
       </div>
 
@@ -522,18 +625,8 @@ async function ListingContent({
         }}
       />
 
-      <div className="mt-8 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-bold tracking-tight">Description</h2>
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
-          {listing.description || "No description provided."}
-        </p>
-      </div>
-
-      {/* Wave 2 — Specifications (RUN-22); renders nothing when the
-          ad has no values. */}
-      <div className="mt-6">
-        <SpecTable rows={specRows} />
-      </div>
+      {/* Description + Specifications now live inside the grid above
+          (under the picture on desktop, after the details on mobile). */}
 
       {/* 0023 — keep browsers browsing: live ads in the same category.
           Wave 2 hangs "Post Ad Like This" off the same header, shown

@@ -70,6 +70,14 @@ export default function ListingCard({ listing }: { listing: Listing }) {
         </span>
       )}
 
+      {/* RUN-24 — official store (Tonlists Direct): solid emerald chip,
+          top-left, never colliding with the boost badges on the right. */}
+      {listing.seller?.is_official_store && (
+        <span className="absolute left-2 top-2 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-sm ring-1 ring-emerald-700/40">
+          ✅ Tonlists Direct
+        </span>
+      )}
+
       <div className="flex flex-1 flex-col p-3">
         <span className="text-base font-semibold text-emerald-700">
           {priceLabel(listing)}
