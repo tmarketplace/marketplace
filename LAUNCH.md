@@ -86,6 +86,25 @@
 > auth.uid()-based, service role can't pass it) — pending Tony's one
 > click: Admin → Users → Verify account (or a trigger-bypass SQL run).
 > Data only — suite untouched at 472/472.
+> **30 Dec — BROWSE BATCH (4 items) on draft `6b35162b`, commit
+> `be53796`, alias verified.** (1) the subcategory pill row now renders
+> for any selected category including zero-row ones — `All Real Estate`
+> is live; (2) Filters panel gained "Seller trust" checkboxes below
+> Deal type (`?direct=1&verified=1`) — two-step profiles-id →
+> `user_id IN (…)` since there's no FK, a dummy uuid keeps
+> count/pagination exact on zero matches, a pre-RUN-24 column error
+> drops just that half of the filter, hidden inputs + `buildHref`
+> preserve both params across the search bar, pills and chips;
+> (3) Buy For Me callout with Tony's exact copy at the bottom of the
+> grid AND in the 0-results state, opening the Header modal via a
+> `tonlists:buyforme` window event (one listener added — still exactly
+> one modal); (4) `SaveHeart` on every card for logged-in users —
+> shared saved-ids cache (1 query per page), optimistic toggle with
+> rollback, logged-out heart → /signup; the card wrapper now carries
+> group/translate so the heart is a sibling of the card link. Live
+> markers: `All <!-- -->Real Estate` pill, `Seller trust` ×2, callout
+> headline, `Sign up to save ads` hearts, dispatch + listener in the
+> chunks. Gates: tsc 0 · build green · eslint 8 · suite **472/472**.
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
