@@ -40,6 +40,16 @@ export default function Header() {
     return () => window.removeEventListener("keydown", onKey);
   }, [buyOpen]);
 
+  // Browse batch — any page can open the modal with a window event
+  // (the Buy For Me callout on /listings dispatches "tonlists:buyforme").
+  useEffect(() => {
+    function onOpen() {
+      setBuyOpen(true);
+    }
+    window.addEventListener("tonlists:buyforme", onOpen);
+    return () => window.removeEventListener("tonlists:buyforme", onOpen);
+  }, []);
+
   async function submitBuyForMe(e: FormEvent) {
     e.preventDefault();
     const item = bf.item.trim();

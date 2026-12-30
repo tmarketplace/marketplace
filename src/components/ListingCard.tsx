@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Listing } from "@/lib/listings";
+import SaveHeart from "@/components/SaveHeart";
 import { isFeatured, isTop, listingCoverImage, memberTenure, normalizeCondition, priceLabel, purposeLabel, propertySpecs, timeAgo } from "@/lib/listings";
 
 export default function ListingCard({ listing }: { listing: Listing }) {
@@ -34,10 +35,13 @@ export default function ListingCard({ listing }: { listing: Listing }) {
   ].filter(Boolean);
 
   return (
-    <Link
-      href={`/listings/${listing.id}`}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:border-emerald-500 hover:shadow-md"
-    >
+    // Browse batch — wrapper carries the group/translate so the heart
+    // lifts with the card; SaveHeart sits beside the Link (no nesting).
+    <div className="group relative h-full transition-all hover:-translate-y-0.5">
+      <Link
+        href={`/listings/${listing.id}`}
+        className="flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition-all hover:border-emerald-500 hover:shadow-md"
+      >
       <div className="aspect-[4/3] bg-zinc-100 flex items-center justify-center overflow-hidden">
         {imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -105,6 +109,8 @@ export default function ListingCard({ listing }: { listing: Listing }) {
           {timeAgo(listing.created_at)}
         </span>
       </div>
-    </Link>
+      </Link>
+      <SaveHeart listingId={listing.id} />
+    </div>
   );
 }

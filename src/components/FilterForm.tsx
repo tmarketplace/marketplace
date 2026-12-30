@@ -26,6 +26,9 @@ type FormQuery = {
   condition?: string;
   purpose?: string;
   deal?: string;
+  /** Browse batch — seller-trust checkboxes (value "1" when ticked). */
+  direct?: string;
+  verified?: string;
   sort?: string;
   min?: string;
   max?: string;
@@ -59,6 +62,8 @@ export default function FilterForm({
     condition,
     purpose,
     deal,
+    direct,
+    verified,
     sort = "newest",
     min,
     max,
@@ -198,6 +203,31 @@ export default function FilterForm({
           <option value="swap">Swap only</option>
         </select>
       </label>
+
+      {/* Browse batch — seller-trust filters (Tony's spec: below Deal type) */}
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-medium text-zinc-600">Seller trust</span>
+        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700">
+          <input
+            type="checkbox"
+            name="direct"
+            value="1"
+            defaultChecked={!!direct}
+            className="h-4 w-4 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
+          />
+          ✅ Tonlists Direct only
+        </label>
+        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700">
+          <input
+            type="checkbox"
+            name="verified"
+            value="1"
+            defaultChecked={!!verified}
+            className="h-4 w-4 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
+          />
+          ✓ Verified sellers only
+        </label>
+      </div>
 
       {isRealEstate && (
         <label className="text-xs font-medium text-zinc-600">

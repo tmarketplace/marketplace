@@ -12,6 +12,7 @@ import { computePriceStats, formatPrice } from "@/lib/listings";
 import { attachSellers } from "@/lib/sellers";
 import { stateSearchTerm } from "@/lib/locations";
 import BannerSlot from "@/components/BannerSlot";
+import BuyForMeCallout from "@/components/BuyForMeCallout";
 import ListingCard from "@/components/ListingCard";
 import FilterForm, { SORT_OPTIONS } from "@/components/FilterForm";
 
@@ -35,6 +36,9 @@ export type ListingQuery = {
   purpose?: string;
   /** 0026 — "swap" | "sale": the Swap-only / For-sale deal filter. */
   deal?: string;
+  /** Browse batch — seller-trust filters ("1" when the box is ticked). */
+  direct?: string;
+  verified?: string;
   sort?: string;
   min?: string;
   max?: string;
@@ -62,6 +66,8 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   if (m.condition) params.set("condition", String(m.condition));
   if (m.purpose) params.set("purpose", String(m.purpose));
   if (m.deal) params.set("deal", String(m.deal));
+  if (m.direct) params.set("direct", String(m.direct));
+  if (m.verified) params.set("verified", String(m.verified));
   if (m.sort && m.sort !== "newest") params.set("sort", String(m.sort));
   if (m.min) params.set("min", String(m.min));
   if (m.max) params.set("max", String(m.max));
@@ -102,8 +108,10 @@ function FilterChips({
         ))}
       </div>
       {/* RUN-25 — second row: subcategory pills for the chosen category.
-          "All" clears just the sub (the category stays put). */}
-      {category && subs.length > 0 && (
+          "All" clears just the sub (the category stays put). Renders even
+          when the category has no rows yet (Real Estate), so the "All"
+          pill is always there to jump back. */}
+      {category && (
         <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
           <Link
             href={buildHref({ category, sub: undefined, page: 1 })}
@@ -137,6 +145,8 @@ function ActiveFilters({ query }: { query: ListingQuery }) {
     condition,
     purpose,
     deal,
+    direct,
+    verified,
     sort,
     min,
     max,
@@ -182,6 +192,11 @@ function ActiveFilters({ query }: { query: ListingQuery }) {
     chips.push({ key: "deal", label: "Swap only", clear: { deal: undefined } });
   if (deal === "sale")
     chips.push({ key: "deal", label: "For sale", clear: { deal: undefined } });
+  // Browse batch — seller-trust filters
+  if (direct)
+    chips.push({ key: "direct", label: "✅ Tonlists Direct", clear: { direct: undefined } });
+  if (verified)
+    chips.push({ key: "verified", label: "✓ Verified sellers", clear: { verified: undefined } });
   if (min && !Number.isNaN(Number(min)))
     chips.push({
       key: "min",
@@ -243,6 +258,8 @@ async function Results({
     condition,
     purpose,
     deal,
+    direct,
+    verified,
     sort,
     min,
     max,
@@ -289,6 +306,29 @@ async function Results({
         if (ids.length > 0) extraClauses.push(`id.in.(${ids.join(",")})`);
       }
     }
+  }
+
+  // Browse batch — seller-trust filters. listings.user_id has no FK to
+  // profiles, so resolve the matching ids first, then filter on them
+  // (AND-combined with everything else; count and pagination stay exact).
+  // Pre-RUN-24 a missing column drops just that half of the filter.
+  let trustIds: string[] | null = null;
+  if (direct || verified) {
+    const wantVerified = Boolean(verified);
+    let wantDirect = Boolean(direct);
+    const lookup = () => {
+      let b = supabase.from("profiles").select("id");
+      if (wantDirect) b = b.eq("is_official_store", true);
+      if (wantVerified) b = b.eq("verified", true);
+      return b;
+    };
+    let res = await lookup();
+    if (res.error && wantDirect && /is_official_store/i.test(res.error.message)) {
+      wantDirect = false; // RUN-24 not applied yet — keep the verified half
+      res = await lookup();
+    }
+    if (!res.error) trustIds = (res.data ?? []).map((r) => r.id);
+    // any other profiles failure degrades to "no trust filter" (page works)
   }
 
   // Built up to five times: the sub filter needs RUN-25, the deal
@@ -346,6 +386,14 @@ async function Results({
     }
     if (min && !Number.isNaN(Number(min))) builder = builder.gte("price", Number(min));
     if (max && !Number.isNaN(Number(max))) builder = builder.lte("price", Number(max));
+    // Browse batch — trust ids; a dummy uuid keeps count/pagination
+    // exact when nobody matches ("0 ads found" + the callout).
+    if (trustIds) {
+      builder = builder.in(
+        "user_id",
+        trustIds.length > 0 ? trustIds : ["00000000-0000-0000-0000-000000000000"],
+      );
+    }
 
     if (sort === "price-asc")
       builder = builder.order("price", { ascending: true, nullsFirst: false });
@@ -404,20 +452,26 @@ async function Results({
 
   if (total === 0) {
     return (
-      <div className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center">
-        <p className="text-4xl">🛒</p>
-        <p className="mt-3 text-base font-semibold">No ads match your search</p>
-        <p className="mt-1 text-sm text-zinc-600">
-          Try different words or filters — or{" "}
-          <Link href="/post" className="font-medium text-emerald-700 hover:underline">
-            post a free ad
+      <>
+        <div className="mt-6 rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center">
+          <p className="text-4xl">🛒</p>
+          <p className="mt-3 text-base font-semibold">No ads match your search</p>
+          <p className="mt-1 text-sm text-zinc-600">
+            Try different words or filters — or{" "}
+            <Link href="/post" className="font-medium text-emerald-700 hover:underline">
+              post a free ad
+            </Link>
+            .
+          </p>
+          <Link href="/listings" className="btn btn-ghost mt-5 py-2.5 text-xs">
+            Clear filters
           </Link>
-          .
-        </p>
-        <Link href="/listings" className="btn btn-ghost mt-5 py-2.5 text-xs">
-          Clear filters
-        </Link>
-      </div>
+        </div>
+        {/* Browse batch — sourcing callout whenever nothing matches */}
+        <div className="mt-4">
+          <BuyForMeCallout />
+        </div>
+      </>
     );
   }
 
@@ -461,6 +515,11 @@ async function Results({
           )}
         </div>
       )}
+
+      {/* Browse batch — Buy For Me callout under the grid */}
+      <div className="mt-8">
+        <BuyForMeCallout />
+      </div>
     </>
   );
 }
@@ -553,7 +612,7 @@ function SearchHeader({
   categories: CatalogCategory[];
   subs: string[];
 }) {
-  const { category, sub, q, location, state, city, condition, purpose, deal, sort = "newest", min, max } = query;
+  const { category, sub, q, location, state, city, condition, purpose, deal, direct, verified, sort = "newest", min, max } = query;
 
   return (
     <>
@@ -599,6 +658,8 @@ function SearchHeader({
         {condition && <input type="hidden" name="condition" value={condition} />}
         {purpose && <input type="hidden" name="purpose" value={purpose} />}
         {deal && <input type="hidden" name="deal" value={deal} />}
+        {direct && <input type="hidden" name="direct" value={direct} />}
+        {verified && <input type="hidden" name="verified" value={verified} />}
         {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
         {min && <input type="hidden" name="min" value={min} />}
         {max && <input type="hidden" name="max" value={max} />}
@@ -650,6 +711,8 @@ async function ListingsShell({
     condition: first(params.condition),
     purpose: first(params.purpose),
     deal: first(params.deal),
+    direct: first(params.direct),
+    verified: first(params.verified),
     sort: first(params.sort),
     min: first(params.min),
     max: first(params.max),
