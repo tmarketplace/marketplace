@@ -368,13 +368,16 @@ if (
   }
 }
 
-// --- Cleanup: remove test listing + messages (conversation stays, owned
-//     by throwaway test accounts) ----------------------------------------
+// --- Cleanup: remove test listing + messages, then the throwaway
+//     accounts themselves (conversations cascade with them) --------------
 await sellerClient.from("listings").delete().eq("id", listing.id);
 await sellerClient.from("messages").delete().eq("conversation_id", conv.id);
 await buyerClient.auth.signOut();
 await sellerClient.auth.signOut();
 await strangerClient.auth.signOut();
+// The accounts too — otherwise they pile up on Admin > Users
+for (const uid of [buyer.user.id, seller.user.id, stranger.user.id])
+  await svc.auth.admin.deleteUser(uid).catch(() => {});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

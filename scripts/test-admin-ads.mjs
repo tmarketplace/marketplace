@@ -238,6 +238,9 @@ await svc.from("listings").delete().in("id", [r3.data.id]);
 await svc.from("admin_audit_logs").delete().in("actor_id", [a.user.id, b.user.id]);
 await aClient.auth.signOut();
 await bClient.auth.signOut();
+// The accounts too — otherwise they pile up on Admin > Users
+for (const uid of [a.user.id, b.user.id])
+  await svc.auth.admin.deleteUser(uid).catch(() => {});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

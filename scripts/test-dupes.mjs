@@ -89,5 +89,13 @@ check("A sees B as owner of B's photo", ownerTwo === b.user.id, `got ${ownerTwo}
 
 await userA.auth.signOut();
 await userB.auth.signOut();
+
+// The accounts too — otherwise they pile up on Admin > Users
+const svc = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+for (const uid of [a.user.id, b.user.id])
+  await svc.auth.admin.deleteUser(uid).catch(() => {});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

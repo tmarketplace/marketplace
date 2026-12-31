@@ -171,5 +171,16 @@ check("ad is gone after delete", (gone?.length ?? 0) === 0);
 await owner.auth.signOut();
 await stranger.auth.signOut();
 
+// The accounts too — otherwise they pile up on Admin > Users
+const svc = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+await svc.from("admin_audit_logs").delete().in("actor_id", [
+  ownerAuth.user.id,
+  strangerAuth.user.id,
+]);
+for (const uid of [ownerAuth.user.id, strangerAuth.user.id])
+  await svc.auth.admin.deleteUser(uid).catch(() => {});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

@@ -5,7 +5,7 @@
 // in the database (users.suspend / users.verify permissions), so a
 // suspended account is locked out even if the UI is bypassed.
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminShell";
 import { useAuth } from "@/lib/auth";
 import {
@@ -55,9 +55,13 @@ export default function AdminUsersPage() {
   const [detailReports, setDetailReports] = useState<UserReportRow[]>([]);
   const [detailError, setDetailError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (search?: string) => {
     const { data, error: err } = await supabase.rpc("admin_list_users", {
       p_limit: 500,
+      // Server-side search: the RPC reaches EVERY account — the
+      // default list only holds the newest 500 — so typing finds
+      // older accounts that aren't in that window.
+      p_search: search?.trim() ? search.trim() : null,
     });
     if (isMissingFn(err)) {
       setSetup11(true);
@@ -76,6 +80,18 @@ export default function AdminUsersPage() {
       await load();
     })();
   }, [me, load]);
+
+  // Debounced server-side search: typing re-queries with p_search so
+  // results come from the whole database, not just the loaded batch.
+  const firstSearch = useRef(true);
+  useEffect(() => {
+    if (firstSearch.current) {
+      firstSearch.current = false; // the load above already ran
+      return;
+    }
+    const t = setTimeout(() => void load(query), 300);
+    return () => clearTimeout(t);
+  }, [query, load]);
 
   /** Shared status change: suspend, ban or restore an account. */
   async function setUserStatus(
@@ -254,7 +270,7 @@ export default function AdminUsersPage() {
     <div>
       <PageHeader title="Users">
         <button
-          onClick={load}
+          onClick={() => load()}
           className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:border-brand"
         >
           ↻ Refresh
