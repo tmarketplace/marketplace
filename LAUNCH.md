@@ -170,6 +170,19 @@
 > their audit-log rows, keeping `tonlists.seed@mailinator.com` (demo
 > content) and the 4 real accounts — expect **5 accounts** after it
 > runs. Gates: tsc 0 · build green · eslint 8 · suite **488/488**.
+>
+> **31 Dec — FASHION: Kids + Baby subcategories — RUN-30 APPLIED by
+> Tony 31 Dec (data only, no deploy; draft unchanged `6b364dda`).**
+> Tony's Jiji comparison: our Fashion section had no Kids and no
+> Baby. Added `Kids' Clothing` (position 3) and `Baby Clothing`
+> (position 4) right after Women's Clothing via RUN-30 (parse-checked,
+> one-time guarded shift so existing chips move to 5-8, idempotent).
+> Verified: DB order exactly as planned; the anon REST call — the
+> exact request every visitor's browser makes — returns all 8 rows →
+> browse chips and the post-form dropdown pick them up automatically
+> (RUN-25 machinery is data-driven: **no build, no deploy, credits
+> untouched**). No code changed: suite fresh **488/488**, account
+> count still **5** after the full run (no leaks).
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
