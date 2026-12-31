@@ -128,9 +128,10 @@
 > landed — the store account now shows BOTH badges (live-verified).**
 >
 > **30 Dec — ACCOUNT DELETION (scammer cleanup) on draft `6b35a2b5`,
-> commit `c9335b9`, alias verified — AWAITING TONY to run
-> `RUN-THIS-IN-SUPABASE-28.sql`** (parse-checked: full parse + PL/pgSQL
-> body OK). New red **Delete** button on Admin → Users behind a new
+> commit `c9335b9`, alias verified — RUN-28 APPLIED by Tony 30 Dec
+> ("Success. No rows returned"), parse-checked before delivery (full
+> parse + PL/pgSQL body OK).** New red **Delete** button on Admin →
+> Users behind a new
 > `users.delete` permission granted to NO role — owner-only today,
 > promotable to administrators later with one line of SQL, no deploy.
 > `admin_delete_user` RPC: refuses self-delete and owner accounts,
@@ -142,11 +143,11 @@
 > Every FK in the cascade chain verified to carry an `on delete` rule
 > across all migrations — nothing can block the delete. Button hidden
 > until the permission row exists (graceful pre-SQL), blunt confirm
-> copy, RUN-28 hint if the RPC is ever missing. test-user-admin gains
-> 8 deletion checks that SKIP until RUN-28 runs (480 → **488/488**
-> once it lands). Live-verified: admin chunk carries the RPC + hint +
-> confirm markers, seller/listings 200. Gates: tsc 0 · build green ·
-> eslint 8 · suite **480/480**.
+> copy, RUN-28 hint if the RPC is ever missing. The 8 deletion checks
+> are live and passing — full suite fresh **488/488, 0 failed**
+> (30 Dec). Live-verified: admin chunk carries the RPC + hint +
+> confirm markers, seller/listings 200. Gates on the deploy: tsc 0 ·
+> build green · eslint 8.
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
