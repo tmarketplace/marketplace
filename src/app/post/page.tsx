@@ -173,6 +173,9 @@ export default function PostPage() {
   // preselected.
   const [subcategories, setSubcategories] = useState<string[]>([]);
   const [subcategory, setSubcategory] = useState("");
+  // RUN-31 — level-3 children of the chosen subcategory (Kids → Boys…).
+  const [subSubcategories, setSubSubcategories] = useState<string[]>([]);
+  const [subsubcategory, setSubsubcategory] = useState("");
   const [priceType, setPriceType] = useState<"negotiable" | "fixed">(
     "negotiable",
   );
@@ -439,6 +442,21 @@ export default function PostPage() {
     };
   }, [category]);
 
+  // RUN-31 — the chosen subcategory's children (level 3) follow it the
+  // same way; pre-RUN-31 the parent column is missing → [] and no third
+  // dropdown renders. An invalid pick (category switched) clears itself.
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubcategories(category, subcategory).then((list) => {
+      if (cancelled) return;
+      setSubSubcategories(list);
+      setSubsubcategory((cur) => (list.includes(cur) ? cur : ""));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [category, subcategory]);
+
   // Detect the visitor's state from their device location (instead of a
   // hardcoded default). Falls back gracefully when permission is refused.
   useEffect(() => {
@@ -523,8 +541,9 @@ export default function PostPage() {
       setCityOther(s.cityOther);
       setCondition(s.condition as "" | ConditionValue);
       setDealType(s.dealType === "swap" ? "swap" : "sale");
-      // Old drafts (pre-RUN-24/25) lack these two — default them.
+      // Old drafts (pre-RUN-24/25/31) lack these — default them.
       setSubcategory(s.subcategory ?? "");
+      setSubsubcategory(s.subsubcategory ?? "");
       setPriceType(s.priceType === "fixed" ? "fixed" : "negotiable");
       setPropertyType(s.propertyType);
       setPurpose(s.purpose);
@@ -592,6 +611,7 @@ export default function PostPage() {
         price,
         category,
         subcategory,
+        subsubcategory,
         priceType,
         state,
         city,
@@ -618,6 +638,7 @@ export default function PostPage() {
     price,
     category,
     subcategory,
+    subsubcategory,
     priceType,
     state,
     city,
@@ -792,6 +813,10 @@ export default function PostPage() {
       if (subcategories.length > 0 && !subcategory) {
         return "Please choose a subcategory.";
       }
+      // RUN-31 — when the subcategory has children, one is required.
+      if (subSubcategories.length > 0 && !subsubcategory) {
+        return "Please choose a subcategory detail.";
+      }
       if (isRealEstate && !propertyType) {
         return "Please choose the property type (apartment, duplex, land…).";
       }
@@ -875,6 +900,8 @@ export default function PostPage() {
     setPrice("");
     setCategory(freshCategory);
     setSubcategory("");
+    setSubsubcategory("");
+    setSubSubcategories([]);
     setPriceType("negotiable");
     setState("");
     setCity("");
@@ -1014,6 +1041,11 @@ export default function PostPage() {
       setError("Please choose a subcategory.");
       return;
     }
+    // RUN-31 — same requirement as the step validator (defence in depth).
+    if (subSubcategories.length > 0 && !subsubcategory) {
+      setError("Please choose a subcategory detail.");
+      return;
+    }
     if (isRealEstate && !propertyType) {
       setError("Please choose the property type (apartment, duplex, land…).");
       return;
@@ -1091,22 +1123,37 @@ export default function PostPage() {
         image_path: paths[0] ?? null,
       };
 
+      const listingPayload = {
+        ...legacy,
+        image_paths: paths.length > 0 ? paths : null,
+        condition: needsCondition ? condition : null,
+        deal_type: effectiveDeal,
+        property_type: isRealEstate ? propertyType : null,
+        purpose: isRealEstate && purpose ? purpose : null,
+        bedrooms: needsBedrooms ? Number(bedrooms) : null,
+        // RUN-24/25 — null subcategory = listed under "All" on browse
+        subcategory: subcategory || null,
+        // RUN-31 — level-3 pick; null = listed under the level-2 chip
+        sub_subcategory: subsubcategory || null,
+        price_type: priceType,
+      };
       let { data: inserted, error: insertError } = await supabase
         .from("listings")
-        .insert({
-          ...legacy,
-          image_paths: paths.length > 0 ? paths : null,
-          condition: needsCondition ? condition : null,
-          deal_type: effectiveDeal,
-          property_type: isRealEstate ? propertyType : null,
-          purpose: isRealEstate && purpose ? purpose : null,
-          bedrooms: needsBedrooms ? Number(bedrooms) : null,
-          // RUN-24/25 — null subcategory = listed under "All" on browse
-          subcategory: subcategory || null,
-          price_type: priceType,
-        })
+        .insert(listingPayload)
         .select("id")
         .single();
+
+      // RUN-31 not applied yet: drop just this column and retry — every
+      // other newer field (photos, condition, deal type…) stays.
+      if (insertError && /sub_subcategory/.test(insertError.message)) {
+        const withoutLevel3: Record<string, unknown> = { ...listingPayload };
+        delete withoutLevel3.sub_subcategory;
+        ({ data: inserted, error: insertError } = await supabase
+          .from("listings")
+          .insert(withoutLevel3)
+          .select("id")
+          .single());
+      }
 
       // Graceful fallback: if the latest migration hasn't been run yet, the
       // newer columns don't exist — save with the legacy single-image shape.
@@ -1545,6 +1592,26 @@ export default function PostPage() {
                     >
                       <option value="">Choose…</option>
                       {subcategories.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {/* RUN-31 — third level only when the chosen sub has
+                    children (Kids → Boys/Girls…); required here too. */}
+                {subSubcategories.length > 0 && (
+                  <label className="text-sm font-semibold text-zinc-800">
+                    Subcategory detail *
+                    <select
+                      value={subsubcategory}
+                      onChange={(e) => setSubsubcategory(e.target.value)}
+                      className="field field-lg mt-1.5 font-normal"
+                    >
+                      <option value="">Choose…</option>
+                      {subSubcategories.map((s) => (
                         <option key={s} value={s}>
                           {s}
                         </option>
@@ -2006,6 +2073,7 @@ export default function PostPage() {
                       <dd className="mt-0.5 text-sm text-zinc-900">
                         {category}
                         {subcategory ? ` › ${subcategory}` : ""}
+                        {subsubcategory ? ` › ${subsubcategory}` : ""}
                         {needsCondition && condition
                           ? ` · ${conditionLabel(condition)}`
                           : ""}

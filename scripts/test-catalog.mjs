@@ -263,6 +263,53 @@ check(
   JSON.stringify(audit?.slice(0, 8).map((r) => r.action)),
 );
 
+// --- 11b. RUN-31 — three-level tree (Kids > Boys/Girls/…) ---------------
+// Skip-guarded: pre-RUN-31 the `parent` column doesn't exist, so the
+// level-3 checks simply don't run (suite count stays put).
+const kidsProbe = await anon
+  .from("subcategories")
+  .select("name, parent")
+  .eq("category", "Fashion");
+if (kidsProbe.error && /parent/.test(kidsProbe.error.message)) {
+  console.log("  SKIP  RUN-31 not applied yet — level-3 checks skipped");
+} else {
+  check(
+    "RUN-31: subcategories.parent readable",
+    !kidsProbe.error,
+    kidsProbe.error?.message,
+  );
+  const rows = kidsProbe.data ?? [];
+  const level2 = rows.filter((r) => r.parent == null).map((r) => r.name);
+  const kids = rows.filter((r) => r.parent === "Kids").map((r) => r.name);
+  check(
+    "level-2 rows stay level-2 (Kids/Baby renamed, no children mixed in)",
+    level2.includes("Kids") &&
+      level2.includes("Baby") &&
+      !level2.includes("Kids' Clothing") &&
+      !level2.includes("Boys") &&
+      !level2.includes("Backpacks & Bags"),
+    JSON.stringify(level2),
+  );
+  check(
+    "children hang under Kids",
+    ["Backpacks & Bags", "Boys", "Girls", "Unisex Kids"].every((n) =>
+      kids.includes(n),
+    ) && kids.length >= 4,
+    JSON.stringify(kids),
+  );
+  const leafQ = await anon
+    .from("listings")
+    .select("id")
+    .eq("subcategory", "Kids")
+    .eq("sub_subcategory", "Boys")
+    .limit(1);
+  check(
+    "listings.sub_subcategory filter works",
+    !leafQ.error,
+    leafQ.error?.message,
+  );
+}
+
 // --- 11. Cleanup -----------------------------------------------------------
 await svc.from("admin_audit_logs").delete().in("actor_id", throwaway);
 if (ad) await svc.from("listings").delete().eq("id", ad.id);

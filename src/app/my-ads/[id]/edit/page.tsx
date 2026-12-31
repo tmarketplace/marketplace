@@ -94,6 +94,9 @@ function EditAdContent() {
   // one) + RUN-24 — price type, preselected Negotiable.
   const [subcategories, setSubcategories] = useState<string[]>([]);
   const [subcategory, setSubcategory] = useState("");
+  // RUN-31 — level-3 children of the chosen subcategory (Kids → Boys…).
+  const [subSubcategories, setSubSubcategories] = useState<string[]>([]);
+  const [subsubcategory, setSubsubcategory] = useState("");
   const [priceType, setPriceType] = useState<"negotiable" | "fixed">(
     "negotiable",
   );
@@ -262,6 +265,21 @@ function EditAdContent() {
     };
   }, [category]);
 
+  // RUN-31 — the chosen subcategory's children (level 3) follow it the
+  // same way; pre-RUN-31 the parent column is missing → [] and no third
+  // dropdown renders. An invalid pick (category switched) clears itself.
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubcategories(category, subcategory).then((list) => {
+      if (cancelled) return;
+      setSubSubcategories(list);
+      setSubsubcategory((cur) => (list.includes(cur) ? cur : ""));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [category, subcategory]);
+
   // Load the ad (RLS + explicit owner check — you can only edit your own)
   useEffect(() => {
     if (!user || loadedFor.current === listingId) return;
@@ -299,6 +317,8 @@ function EditAdContent() {
         setDealType(data.deal_type ?? "sale");
         // RUN-24/25 — absent on pre-RUN rows (defaults: blank / Negotiable).
         setSubcategory(data.subcategory ?? "");
+        // RUN-31 — absent on pre-RUN-31 rows (blank = no level-3 pick).
+        setSubsubcategory(data.sub_subcategory ?? "");
         setPriceType(data.price_type === "fixed" ? "fixed" : "negotiable");
         setPropertyType(data.property_type ?? "");
         setPurpose((data.purpose as "sale" | "rent" | null) ?? "");
@@ -580,6 +600,8 @@ function EditAdContent() {
         bedrooms: needsBedrooms ? Number(bedrooms) : null,
         // RUN-24/25 — blank sub = "None" (back under All on browse)
         subcategory: subcategory || null,
+        // RUN-31 — blank detail = listed under the level-2 chip only
+        sub_subcategory: subsubcategory || null,
         price_type: priceType,
       };
 
@@ -588,6 +610,18 @@ function EditAdContent() {
         .update(payload)
         .eq("id", listingId)
         .eq("user_id", user.id);
+
+      // RUN-31 not applied yet: drop just this column and retry — every
+      // other newer field (condition, deal type…) stays.
+      if (updateError && /sub_subcategory/.test(updateError.message)) {
+        const withoutLevel3: Record<string, unknown> = { ...payload };
+        delete withoutLevel3.sub_subcategory;
+        ({ error: updateError } = await supabase
+          .from("listings")
+          .update(withoutLevel3)
+          .eq("id", listingId)
+          .eq("user_id", user.id));
+      }
 
       // Graceful fallback: before RUN-19 the deal_type column (and the
       // new condition values) don't exist — save everything else.
@@ -858,6 +892,26 @@ function EditAdContent() {
             >
               <option value="">None</option>
               {subcategories.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {/* RUN-31 — level-3 detail (optional here, like level 2: legacy
+            ads never had one; blank keeps it under the level-2 chip). */}
+        {subSubcategories.length > 0 && (
+          <label className="text-sm font-medium">
+            Subcategory detail
+            <select
+              value={subsubcategory}
+              onChange={(e) => setSubsubcategory(e.target.value)}
+              className="field field-lg mt-1"
+            >
+              <option value="">None</option>
+              {subSubcategories.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>

@@ -19,6 +19,8 @@ type FormQuery = {
   category?: string;
   /** RUN-25 — subcategory filter rides along with the category. */
   sub?: string;
+  /** RUN-31 — level-3 filter rides along with the sub. */
+  sub2?: string;
   q?: string;
   location?: string;
   state?: string;
@@ -55,6 +57,7 @@ export default function FilterForm({
   const {
     category,
     sub,
+    sub2,
     q,
     location,
     state,
@@ -95,6 +98,7 @@ export default function FilterForm({
       {q && <input type="hidden" name="q" value={q} />}
       {category && <input type="hidden" name="category" value={category} />}
       {sub && <input type="hidden" name="sub" value={sub} />}
+      {sub2 && <input type="hidden" name="sub2" value={sub2} />}
       {location && <input type="hidden" name="location" value={location} />}
 
       <p className="text-sm font-bold text-zinc-900">Filters</p>

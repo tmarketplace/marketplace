@@ -13,6 +13,8 @@ export type PostDraftScalars = {
   category: string;
   /** RUN-25 — absent on drafts saved before it (read with ?? ""). */
   subcategory: string;
+  /** RUN-31 — level-3 pick (Boys/Girls…); absent on older drafts. */
+  subsubcategory: string;
   /** RUN-24 — absent on old drafts (read as the "negotiable" default). */
   priceType: "negotiable" | "fixed";
   state: string;

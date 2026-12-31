@@ -53,15 +53,38 @@ export const FALLBACK_STATES: string[] = [...NIGERIAN_STATES];
 
 /** RUN-25 — subcategories of one category, seeded by SQL only (no admin
  *  UI yet). Returns [] when the table doesn't exist yet or the category
- *  has none, so callers simply hide their dropdown/pills. */
-export async function fetchSubcategories(category: string): Promise<string[]> {
-  const { data, error } = await supabase
-    .from("subcategories")
-    .select("name")
-    .eq("category", category)
-    .eq("active", true)
-    .order("sort_order")
-    .order("name");
+ *  has none, so callers simply hide their dropdown/pills.
+ *  RUN-31 — pass the parent subcategory name to get its CHILDREN
+ *  (level 3); with no parent argument you get the level-2 rows only.
+ *  Pre-RUN-31 the `parent` column is missing: the level-2 call retries
+ *  unfiltered (identical rows back then) and the level-3 call reports
+ *  "no children". */
+export async function fetchSubcategories(
+  category: string,
+  parent?: string,
+): Promise<string[]> {
+  const run = () => {
+    const base = supabase
+      .from("subcategories")
+      .select("name")
+      .eq("category", category)
+      .eq("active", true);
+    const scoped =
+      parent === undefined ? base.is("parent", null) : base.eq("parent", parent);
+    return scoped.order("sort_order").order("name");
+  };
+  let { data, error } = await run();
+  if (error && /parent/.test(error.message)) {
+    if (parent !== undefined) return []; // RUN-31 not applied → no children
+    // RUN-31 not applied → every row is level 2, so unfiltered is exact.
+    ({ data, error } = await supabase
+      .from("subcategories")
+      .select("name")
+      .eq("category", category)
+      .eq("active", true)
+      .order("sort_order")
+      .order("name"));
+  }
   if (error) return [];
   return (data ?? []).map((r) => r.name);
 }

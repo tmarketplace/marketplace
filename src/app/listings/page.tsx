@@ -28,6 +28,8 @@ export type ListingQuery = {
   category?: string;
   /** RUN-25 — subcategory pill filter (only ever set with a category). */
   sub?: string;
+  /** RUN-31 — level-3 pill filter (only ever set with a sub). */
+  sub2?: string;
   q?: string;
   location?: string;
   state?: string;
@@ -60,6 +62,7 @@ export function buildHref(overrides: Partial<ListingQuery>): string {
   if (m.q) params.set("q", String(m.q));
   if (m.category) params.set("category", String(m.category));
   if (m.sub) params.set("sub", String(m.sub));
+  if (m.sub2) params.set("sub2", String(m.sub2));
   if (m.location) params.set("location", String(m.location));
   if (m.state) params.set("state", String(m.state));
   if (m.city) params.set("city", String(m.city));
@@ -81,13 +84,16 @@ function FilterChips({
   query,
   categories,
   subs,
+  subs2,
 }: {
   query: ListingQuery;
   categories: CatalogCategory[];
   /** RUN-25 — the chosen category's subcategories (empty = no pills). */
   subs: string[];
+  /** RUN-31 — the chosen subcategory's children (empty = no third row). */
+  subs2: string[];
 }) {
-  const { category, sub } = query;
+  const { category, sub, sub2 } = query;
   return (
     <>
       <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
@@ -130,6 +136,29 @@ function FilterChips({
           ))}
         </div>
       )}
+      {/* RUN-31 — third row: the chosen subcategory's children (level 3),
+          only rendered when there are any (Kids → Boys/Girls/…). "All"
+          clears just the level-3 pick; picking another level-2 pill
+          already drops it (the href is built fresh from overrides). */}
+      {category && sub && subs2.length > 0 && (
+        <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
+          <Link
+            href={buildHref({ category, sub, page: 1 })}
+            className={`chip shrink-0 ${!sub2 ? "chip-active" : ""}`}
+          >
+            All {sub}
+          </Link>
+          {subs2.map((s) => (
+            <Link
+              key={s}
+              href={buildHref({ category, sub, sub2: s, page: 1 })}
+              className={`chip shrink-0 ${sub2 === s ? "chip-active" : ""}`}
+            >
+              {s}
+            </Link>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -139,6 +168,7 @@ function ActiveFilters({ query }: { query: ListingQuery }) {
     q,
     category,
     sub,
+    sub2,
     location,
     state,
     city,
@@ -158,8 +188,11 @@ function ActiveFilters({ query }: { query: ListingQuery }) {
   if (q) chips.push({ key: "q", label: `“${q}”`, clear: { q: undefined } });
   if (category)
     chips.push({ key: "category", label: category, clear: { category: undefined } });
-  // RUN-25 — clearing the sub keeps the category (chips clear one by one)
-  if (sub) chips.push({ key: "sub", label: sub, clear: { sub: undefined } });
+  // RUN-25 — clearing the sub keeps the category (chips clear one by
+  // one); RUN-31 — the level-3 pick dies with its level-2 parent.
+  if (sub)
+    chips.push({ key: "sub", label: sub, clear: { sub: undefined, sub2: undefined } });
+  if (sub2) chips.push({ key: "sub2", label: sub2, clear: { sub2: undefined } });
   if (location)
     chips.push({ key: "location", label: `Near ${location}`, clear: { location: undefined } });
   if (state)
@@ -251,6 +284,7 @@ async function Results({
   const {
     category,
     sub,
+    sub2,
     q,
     location,
     state,
@@ -335,7 +369,12 @@ async function Results({
   // filter RUN-19, and the live-boost ordering only exists once RUN-9
   // (0016, featured) and RUN-11 (0018, top ad) have run — a missing
   // column drops that one level instead of failing the page.
-  async function runQuery(ranks: number, withDeal: boolean, withSub: boolean) {
+  async function runQuery(
+    ranks: number,
+    withDeal: boolean,
+    withSub: boolean,
+    withSub2: boolean,
+  ) {
     let builder = supabase
       .from("listings")
       .select("*", { count: "exact" })
@@ -345,6 +384,8 @@ async function Results({
     // RUN-25 — the sub pill; before it runs the column doesn't exist and
     // the caller retries with withSub=false instead of erroring the page.
     if (withSub && sub) builder = builder.eq("subcategory", sub);
+    // RUN-31 — the level-3 pill; same story, retried with withSub2=false.
+    if (withSub2 && sub2) builder = builder.eq("sub_subcategory", sub2);
     if (q) {
       // Title/description AND the location itself — typing "yaba" finds
       // ads in Yaba even when the words aren't in the title — plus the
@@ -417,20 +458,26 @@ async function Results({
 
   let useDeal = true;
   let useSub = Boolean(sub);
-  let result = await runQuery(2, useDeal, useSub);
+  let useSub2 = Boolean(sub2);
+  let result = await runQuery(2, useDeal, useSub, useSub2);
+  if (result.error && /sub_subcategory/.test(result.error.message)) {
+    useSub2 = false; // RUN-31 not applied yet — drop the level-3 filter
+    result = await runQuery(2, useDeal, useSub, useSub2);
+  }
   if (result.error && /subcategory/.test(result.error.message)) {
     useSub = false; // RUN-25 not applied yet — drop the sub filter
-    result = await runQuery(2, useDeal, useSub);
+    useSub2 = false;
+    result = await runQuery(2, useDeal, useSub, useSub2);
   }
   if (result.error && /deal_type/.test(result.error.message)) {
     useDeal = false; // RUN-19 not applied yet — drop the deal filter
-    result = await runQuery(2, useDeal, useSub);
+    result = await runQuery(2, useDeal, useSub, useSub2);
   }
   if (result.error && /listings_top_rank/i.test(result.error.message)) {
-    result = await runQuery(1, useDeal, useSub); // 0018 not run yet
+    result = await runQuery(1, useDeal, useSub, useSub2); // 0018 not run yet
   }
   if (result.error && /listings_featured_rank/i.test(result.error.message)) {
-    result = await runQuery(0, useDeal, useSub); // 0016 not run yet
+    result = await runQuery(0, useDeal, useSub, useSub2); // 0016 not run yet
   }
   const { data: listings, error, count } = result;
 
@@ -607,12 +654,14 @@ function SearchHeader({
   query,
   categories,
   subs,
+  subs2,
 }: {
   query: ListingQuery;
   categories: CatalogCategory[];
   subs: string[];
+  subs2: string[];
 }) {
-  const { category, sub, q, location, state, city, condition, purpose, deal, direct, verified, sort = "newest", min, max } = query;
+  const { category, sub, sub2, q, location, state, city, condition, purpose, deal, direct, verified, sort = "newest", min, max } = query;
 
   return (
     <>
@@ -652,6 +701,7 @@ function SearchHeader({
         />
         {category && <input type="hidden" name="category" value={category} />}
         {sub && <input type="hidden" name="sub" value={sub} />}
+        {sub2 && <input type="hidden" name="sub2" value={sub2} />}
         {location && <input type="hidden" name="location" value={location} />}
         {state && <input type="hidden" name="state" value={state} />}
         {city && <input type="hidden" name="city" value={city} />}
@@ -668,7 +718,7 @@ function SearchHeader({
         </button>
       </form>
 
-      <FilterChips query={query} categories={categories} subs={subs} />
+      <FilterChips query={query} categories={categories} subs={subs} subs2={subs2} />
       <ActiveFilters query={query} />
     </>
   );
@@ -704,6 +754,7 @@ async function ListingsShell({
   const query: ListingQuery = {
     category: first(params.category),
     sub: first(params.sub),
+    sub2: first(params.sub2),
     q: first(params.q),
     location: first(params.location),
     state: first(params.state),
@@ -722,6 +773,11 @@ async function ListingsShell({
   const { categories, states, cities } = await loadPublicCatalog();
   // RUN-25 — the sub pill row only renders for a category that has rows.
   const subs = query.category ? await fetchSubcategories(query.category) : [];
+  // RUN-31 — the third pill row renders only for a sub that has children.
+  const subs2 =
+    query.category && query.sub
+      ? await fetchSubcategories(query.category, query.sub)
+      : [];
 
   return (
     <div className="grid gap-6 md:grid-cols-[250px_minmax(0,1fr)]">
@@ -733,7 +789,7 @@ async function ListingsShell({
       </aside>
 
       <div className="min-w-0">
-        <SearchHeader query={query} categories={categories} subs={subs} />
+        <SearchHeader query={query} categories={categories} subs={subs} subs2={subs2} />
 
         {/* Mobile filter sheet (collapsible) */}
         <details className="group mt-4 md:hidden">

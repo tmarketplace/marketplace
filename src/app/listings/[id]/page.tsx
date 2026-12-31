@@ -294,6 +294,20 @@ async function ListingContent({
             </Link>
           </>
         )}
+        {/* RUN-31 — level-3 crumb (null for pre-RUN-31 ads) */}
+        {listing.sub_subcategory && (
+          <>
+            <span aria-hidden className="text-zinc-300">
+              ›
+            </span>
+            <Link
+              href={`/listings?category=${encodeURIComponent(listing.category)}&sub=${encodeURIComponent(listing.subcategory)}&sub2=${encodeURIComponent(listing.sub_subcategory)}`}
+              className="shrink-0 font-medium hover:text-emerald-700"
+            >
+              {listing.sub_subcategory}
+            </Link>
+          </>
+        )}
         <span aria-hidden className="text-zinc-300">
           ›
         </span>
