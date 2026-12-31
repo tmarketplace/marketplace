@@ -148,6 +148,26 @@
 > (30 Dec). Live-verified: admin chunk carries the RPC + hint +
 > confirm markers, seller/listings 200. Gates on the deploy: tsc 0 ·
 > build green · eslint 8.
+>
+> **31 Dec — USERS PAGE: junk purge + real search on draft
+> `6b364dda`, commit `32abe32`, alias verified — AWAITING TONY to run
+> `RUN-THIS-IN-SUPABASE-29.sql`.** Diagnosis of Tony's report: Admin →
+> Users showed 500 rows because **576 leftover @mailinator.com test
+> accounts** buried the 4 real ones (tony/by/js/ky @gmail.com) — the
+> page fetched only the newest 500 and filtered client-side, so the
+> real accounts were unfindable (emails were never wrong, just below
+> the 500-row window). Fixes: (1) the search box now passes `p_search`
+> so the RPC searches **every** account (300ms debounce, client
+> filter kept for snappy typing; Refresh button fixed to not pass the
+> click event as a search string); (2) five test files (admin-ads,
+> chat, dupes, moderation, report) cleaned up their data but never
+> deleted their accounts — ~11 junk accounts leaked per suite run; all
+> five now delete them like the other 16 files already did — leak
+> verified: a full suite run afterwards added **0 accounts**; (3)
+> RUN-29 (parse-checked) purges the 576 existing junk accounts plus
+> their audit-log rows, keeping `tonlists.seed@mailinator.com` (demo
+> content) and the 4 real accounts — expect **5 accounts** after it
+> runs. Gates: tsc 0 · build green · eslint 8 · suite **488/488**.
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
