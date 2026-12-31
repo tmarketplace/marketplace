@@ -169,6 +169,34 @@ export default function AdminUsersPage() {
     await load();
   }
 
+  /** Permanently delete an account (RUN-28 — owner only by default). */
+  async function deleteUser(u: AdminUserRow) {
+    if (
+      !confirm(
+        `DELETE ${u.email}? This permanently removes the account — all their ads, messages and followers. This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setBusyId(u.id);
+    setNotice(null);
+    setError(null);
+    const { error: err } = await supabase.rpc("admin_delete_user", {
+      p_user_id: u.id,
+    });
+    setBusyId(null);
+    if (err) {
+      setError(
+        isMissingFn(err)
+          ? "Delete not set up yet — run RUN-THIS-IN-SUPABASE-28.sql in the Supabase SQL Editor first."
+          : err.message,
+      );
+      return;
+    }
+    setNotice(`Deleted ${u.email}.`);
+    await load();
+  }
+
   /** Open/close the detail panel with this account's ads + reports. */
   async function toggleDetail(u: AdminUserRow) {
     if (expandedId === u.id) {
@@ -210,6 +238,7 @@ export default function AdminUsersPage() {
 
   const canSuspend = can(me, "users.suspend");
   const canVerify = can(me, "users.verify");
+  const canDelete = can(me, "users.delete");
 
   const q = query.trim().toLowerCase();
   const visible = q
@@ -356,6 +385,11 @@ export default function AdminUsersPage() {
                     {u.blue_verified ? "Remove blue mark" : "Grant blue"}
                   </GhostButton>
                 )}
+                {canDelete && !locked && (
+                  <DangerButton busy={busy} onClick={() => deleteUser(u)}>
+                    Delete
+                  </DangerButton>
+                )}
                 {locked && (
                   <span className="text-xs text-zinc-400">
                     {isSelf
@@ -363,7 +397,7 @@ export default function AdminUsersPage() {
                       : "The owner account is protected"}
                   </span>
                 )}
-                {!canSuspend && !canVerify && (
+                {!canSuspend && !canVerify && !canDelete && (
                   <span className="text-xs text-zinc-400">
                     View-only — your role can&apos;t change accounts
                   </span>

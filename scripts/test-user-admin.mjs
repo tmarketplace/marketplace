@@ -337,6 +337,66 @@ check(
   JSON.stringify(audit?.slice(0, 10).map((r) => r.action)),
 );
 
+// --- 12b. Account deletion (RUN-28) — skips until the SQL has been run ----
+const delProbe = await anon.rpc("admin_delete_user", { p_user_id: nId });
+if (
+  delProbe.error &&
+  /does not exist|could not find the function/i.test(delProbe.error.message)
+) {
+  console.log("  SKIP  account deletion: run RUN-THIS-IN-SUPABASE-28.sql first");
+} else {
+  // A fresh scammer with one ad — deleting them must take the ad too.
+  const vAuth = await signUp("victim");
+  check("victim signs up", !vAuth.error && !!vAuth.session,
+    vAuth.error?.message);
+  const vId = vAuth.session.user.id;
+  throwaway.push(vId);
+  const v = withToken(vAuth.session);
+  const { data: vAd, error: vAdErr } = await v
+    .from("listings")
+    .insert({
+      user_id: vId, title: "TEST ONLY - scam ad",
+      description: "should vanish with its owner", category: "Electronics",
+      price: 100, location: "Lagos", status: "active",
+    })
+    .select("id")
+    .single();
+  check("victim creates an ad", !vAdErr && !!vAd, vAdErr?.message);
+
+  const nDel = await n.rpc("admin_delete_user", { p_user_id: vId });
+  check("stranger cannot delete accounts (denied)", !!nDel.error,
+    "(expected error)");
+
+  const selfDel = await a.rpc("admin_delete_user", { p_user_id: aId });
+  check("owner cannot delete their own account", !!selfDel.error,
+    "(expected error)");
+
+  const doDel = await a.rpc("admin_delete_user", { p_user_id: vId });
+  check("owner can delete a scammer account", !doDel.error,
+    doDel.error?.message);
+
+  const gone = await svc.auth.admin.getUserById(vId);
+  check("the account is really gone", !!gone.error, JSON.stringify(gone.error));
+
+  if (vAd) {
+    const { data: adGone } = await svc
+      .from("listings")
+      .select("id")
+      .eq("id", vAd.id)
+      .maybeSingle();
+    check("their ad cascaded away with them", adGone == null,
+      JSON.stringify(adGone));
+  } else {
+    console.log("  SKIP  cascade check (no victim ad to check)");
+  }
+
+  const delAudit = (await a.rpc("admin_audit_log", { p_limit: 200 })).data;
+  check("audit log holds user.delete for the scammer",
+    Array.isArray(delAudit) &&
+      delAudit.some((r) => r.action === "user.delete" && r.target_id === vId),
+    JSON.stringify((delAudit ?? []).slice(0, 5)));
+}
+
 // --- 13. Cleanup -----------------------------------------------------------
 await a.rpc("admin_remove_staff", { p_user_id: mId });
 await a.rpc("admin_remove_staff", { p_user_id: fId });
