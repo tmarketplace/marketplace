@@ -150,8 +150,10 @@
 > build green · eslint 8.
 >
 > **31 Dec — USERS PAGE: junk purge + real search on draft
-> `6b364dda`, commit `32abe32`, alias verified — AWAITING TONY to run
-> `RUN-THIS-IN-SUPABASE-29.sql`.** Diagnosis of Tony's report: Admin →
+> `6b364dda`, commit `32abe32`, alias verified — RUN-29 APPLIED by
+> Tony 31 Dec ("Success. No rows returned"); verified: exactly
+> **5 accounts remain** (tony/by/js/ky @gmail.com + the seed) — all
+> 576 junk rows gone.** Diagnosis of Tony's report: Admin →
 > Users showed 500 rows because **576 leftover @mailinator.com test
 > accounts** buried the 4 real ones (tony/by/js/ky @gmail.com) — the
 > page fetched only the newest 500 and filtered client-side, so the
