@@ -230,6 +230,43 @@
 > **495/495** (492 pre-SQL, +3). Remaining: Tony reviews → ONE
 > `--prod` on 20 Jan.
 >
+> **1 Jan — PHOTO WATERMARK + CARS & VEHICLES spec fields — RUN-33
+> APPLIED by Tony 1 Jan (commits `436bde4` + `66cc344`, draft deploy
+> `6b37a87c`, alias verified).** Batch A: `/post` and the edit form
+> now stamp ONE centred Jiji-style badge — **"Posted on Tonlists"
+> with the seller's name under it** (white fill + dark outline so it
+> reads on light and dark photos, auto-shrunk to fit 85% of the
+> width, name truncated at 40 chars, one line when the profile has
+> no name) — replacing the repeating diagonal Tonlists pattern. Name
+> comes from `profiles.full_name`, fetched alongside the contact
+> phone on both forms, falling back to auth `user_metadata.name`.
+> Root-cause fix for "the trademark is no more": the blank-canvas
+> guard now runs only when pixel readback is trustworthy — a broken
+> readback used to false-positive there and silently ship the photo
+> with NO watermark at all; a 2x2 probe canvas of known red pixels
+> detects that case, and we watermark anyway rather than drop the
+> mark. Only NEW uploads are affected (photos already in storage
+> untouched) and both forms' copy now says so. Batch B: **Cars &
+> Vehicles** gains 7 optional fields — Make (185 worldwide makes,
+> full Chinese roster + truck/bus/motorcycle), Model (1350 entries
+> keyed per make, every list ends "Other"), Year of Manufacture
+> 2027→1970, Transmission (Automatic/Manual/CVT/Dual-Clutch), Color
+> 16, Interior Color 11, Registered Car Yes/No — on two new nullable
+> columns, `depends_on` + `options_map`, so Model renders disabled
+> with "Choose Make first…" until Make is picked and changing Make
+> drops any model the new make lacks (the edit form reads the saved
+> ad's values too, so an existing car keeps its Model until Make
+> actually changes). Pre-RUN-33 readers `select *` and never see the
+> columns; Admin → Attributes marks Model's options as SQL-managed.
+> Verified: anon REST returns all 7 rows in position order with Model
+> keyed to all 185 makes, Fashion untouched at 8; draft markers
+> `Posted on Tonlists`, `options_map`, `depends_on`, the lock hint
+> and the admin "RUN-33" note all present in served chunks, old
+> "watermarked with" copy gone, 5 pages 200. Gates: tsc 0 · build
+> green · eslint 8 · suite fresh **498/498** (495 pre-SQL, +3
+> activated by RUN-33). Remaining: Tony posts a test photo to
+> confirm the badge → ONE `--prod` on 20 Jan.
+>
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3
 > Beat Jiji waves + the upload fix are already on the same draft.** Tony approved a 3-wave Jiji-parity push (all before the
