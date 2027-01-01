@@ -210,6 +210,26 @@
 > test-catalog activated by RUN-31). Remaining: Tony reviews → ONE
 > `--prod` on 20 Jan.
 >
+> **31 Dec — FASHION spec fields: Type / Gender / Brand / Color /
+> Material / Closure / Size — RUN-32 APPLIED by Tony 31 Dec (commit
+> `ac7453e`, data only, no deploy, credits untouched).** Fashion had
+> ZERO spec fields (only Phones/Electronics/Music had any). RUN-32
+> seeds 8, all optional + idempotent: **Type** dropdown of 20 options
+> (Ankara / Traditional Wear, T-Shirt, Shirt & Blouse, Dress & Gown,
+> Jeans, Trouser, Skirt, … Footwear, Bag, Watch, Beauty & Fragrance,
+> Other) plus a free-text **Type details** twin for specifics the
+> list misses (Tony asked for both), **Gender** (Male/Female/Unisex/
+> Boys/Girls/Baby), **Brand** text, **Color** 16-option dropdown,
+> **Material** 12, **Closure** 10, **Size** free text (S–XXL, EU shoe
+> sizes, "One size" all fit one field). Pure RUN-22 machinery — post
+> form, edit form, ad-page Specifications table + Google JSON-LD pick
+> the rows up instantly, no code, no build; later edits via Admin →
+> Categories & locations → Attributes. Verified: anon REST returns all
+> 8 rows in position order with the right kinds; 3 new skip-guarded
+> checks in test-attributes activated. Gates: suite fresh
+> **495/495** (492 pre-SQL, +3). Remaining: Tony reviews → ONE
+> `--prod` on 20 Jan.
+>
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3
 > Beat Jiji waves + the upload fix are already on the same draft.** Tony approved a 3-wave Jiji-parity push (all before the
