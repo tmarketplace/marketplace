@@ -418,6 +418,63 @@ if (!attrMissing || !phoneMissing) {
     );
   }
 
+  // --- RUN-32: Fashion's Jiji spec fields (skip-guarded) ---------------
+  // Pure seed — 0 rows means Tony hasn't run RUN-THIS-IN-SUPABASE-32.sql
+  // yet, so the checks sit out (same pattern as the RUN-gated probes).
+  const fashion = await anon
+    .from("category_attributes")
+    .select("name, kind, options, required, position")
+    .eq("category", "Fashion")
+    .order("position");
+  if (fashion.error) {
+    check("Fashion spec fields readable", false, fashion.error.message);
+  } else if ((fashion.data ?? []).length === 0) {
+    console.log("  SKIP  RUN-32 not applied yet — Fashion spec checks skipped");
+  } else {
+    const byName = Object.fromEntries(
+      (fashion.data ?? []).map((r) => [r.name, r]),
+    );
+    const expected = [
+      ["Type", "select"],
+      ["Type details", "text"],
+      ["Gender", "select"],
+      ["Brand", "text"],
+      ["Color", "select"],
+      ["Material", "select"],
+      ["Closure", "select"],
+      ["Size", "text"],
+    ];
+    check(
+      "RUN-32: Fashion has the 8 Jiji fields, right kinds, in order",
+      expected.every(
+        ([n, k], i) =>
+          byName[n] && byName[n].kind === k && byName[n].position === i + 1,
+      ),
+      JSON.stringify(
+        (fashion.data ?? []).map((r) => `${r.position}:${r.name}:${r.kind}`),
+      ),
+    );
+    check(
+      "Type is a rich dropdown, Gender covers adults + kids",
+      (byName["Type"]?.options ?? []).length >= 15 &&
+        (byName["Type"]?.options ?? []).includes("Other") &&
+        (byName["Gender"]?.options ?? []).includes("Unisex") &&
+        (byName["Gender"]?.options ?? []).includes("Baby") &&
+        (byName["Color"]?.options ?? []).length >= 10,
+      JSON.stringify({
+        type: (byName["Type"]?.options ?? []).length,
+        gender: byName["Gender"]?.options,
+      }),
+    );
+    check(
+      "every Fashion spec field is optional",
+      expected.every(([n]) => byName[n] && byName[n].required === false),
+      JSON.stringify(
+        (fashion.data ?? []).map((r) => `${r.name}:${r.required}`),
+      ),
+    );
+  }
+
   // --- Cleanup: audit rows, TEST ONLY data, throwaway accounts --------
   await svc.from("admin_audit_logs").delete().in("actor_id", ids);
   await svc.from("category_attributes").delete().like("name", "TEST ONLY%");
