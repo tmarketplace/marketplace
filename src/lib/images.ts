@@ -49,32 +49,21 @@ export async function imageHash(file: File): Promise<string> {
  * dark outline so it reads on light and dark photos alike. Returns a
  * JPEG blob (EXIF orientation respected).
  *
- * The blank-canvas guard still protects against dead decodes, but it
- * now only runs when the device's pixel readback is trustworthy: a
- * broken readback used to false-positive here and silently ship the
- * photo with NO watermark at all ("the trademark is no more").
+ * The photo is decoded through two different paths before giving up.
+ * Some devices hand back an ImageBitmap that rasterises to nothing (or
+ * a zero-sized one), which made the blank-canvas guard reject every
+ * upload and ship it unmarked — "the trademark is no more". A plain
+ * <img> is a different decoder, so the badge still lands there. Only
+ * when neither path yields a real picture does the original file go
+ * through untouched: a photo with no watermark beats a blank one.
  */
 export async function watermarkImage(
   file: File,
   sellerName = "",
 ): Promise<Blob> {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const canvas = document.createElement("canvas");
-  canvas.width = bmp.width;
-  canvas.height = bmp.height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable.");
-
-  ctx.drawImage(bmp, 0, 0);
-  bmp.close();
-
-  // Some devices decode to a canvas with the right size but no pixels
-  // (fully transparent). Rather than watermarking and shipping a blank
-  // picture, send the original file through untouched — but only when
-  // the check itself can be trusted (see readbackHealthy below).
-  if (readbackHealthy() && canvasIsBlank(ctx, canvas.width, canvas.height)) {
-    return file;
-  }
+  const painted = await paintPhoto(file);
+  if (!painted) return file;
+  const { canvas, ctx } = painted;
 
   const { width: w, height: h } = canvas;
   const name = sellerName.trim().slice(0, 40);
@@ -117,27 +106,93 @@ export async function watermarkImage(
 }
 
 /**
- * True when getImageData returns what was actually drawn. On some
- * devices readback hands back all-transparent pixels for a perfectly
- * good canvas — canvasIsBlank would then false-positive and skip the
- * watermark. A tiny probe canvas with known pixels distinguishes the
- * two cases; when readback is broken we skip the blank check and
- * watermark anyway (a missing watermark is the bug we're fixing).
+ * Decode `file` onto a canvas that is known to hold real pixels, trying
+ * the ImageBitmap decoder first and a plain <img> element second. The
+ * two use entirely different code paths, so a device whose ImageBitmap
+ * rasterises to nothing (or hands back a zero-sized bitmap) still gets
+ * a badge from the second attempt.
+ *
+ * Returns null only when every decoder failed — the caller then sends
+ * the original photo through unmarked rather than a blank canvas.
  */
-function readbackHealthy(): boolean {
+async function paintPhoto(
+  file: File,
+): Promise<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null> {
+  // Fast path: ImageBitmap, honouring EXIF via imageOrientation.
   try {
-    const c = document.createElement("canvas");
-    c.width = 2;
-    c.height = 2;
-    const x = c.getContext("2d");
-    if (!x) return false;
-    x.fillStyle = "#ff0000";
-    x.fillRect(0, 0, 2, 2);
-    const d = x.getImageData(0, 0, 1, 1).data;
-    return d[0] === 255 && d[1] === 0 && d[2] === 0 && d[3] === 255;
+    const bmp = await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    });
+    try {
+      const painted = rasterise(bmp, bmp.width, bmp.height);
+      if (painted) return painted;
+    } finally {
+      bmp.close();
+    }
   } catch {
-    return false;
+    // Fall through to the <img> decoder below.
   }
+
+  // Second path: a plain <img>. Different decoder entirely, and browsers
+  // apply EXIF orientation when it is drawn to a canvas.
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = "async";
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("Photo could not be decoded."));
+      img.src = url;
+    });
+    return rasterise(img, img.naturalWidth, img.naturalHeight);
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Draw `src` onto a fresh canvas and prove the pixels actually landed.
+ *
+ * The proof is a known-colour probe painted first and then covered by
+ * the photo: if it reads back red, getImageData works on a canvas of
+ * THIS size — a 2×2 probe said nothing about a full-size one, which is
+ * how the guard used to false-positive and skip the watermark — and a
+ * canvas still flat after the photo lands is a dead decode. When the
+ * probe cannot be read back the blank check is skipped, because on such
+ * a device trusting the rasteriser is the only way a badge ever draws.
+ *
+ * willReadFrequently matches imageHash: these canvases are read, so
+ * they should not be GPU-backed.
+ */
+function rasterise(
+  src: CanvasImageSource,
+  w: number,
+  h: number,
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  if (!(w > 0) || !(h > 0)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+
+  let readable = false;
+  try {
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 0, w, h);
+    const probe = ctx.getImageData(0, 0, 1, 1).data;
+    readable =
+      probe[0] === 255 && probe[1] === 0 && probe[2] === 0 && probe[3] === 255;
+  } catch {
+    readable = false;
+  }
+
+  ctx.drawImage(src, 0, 0);
+
+  if (readable && canvasIsBlank(ctx, w, h)) return null;
+  return { canvas, ctx };
 }
 
 /**
