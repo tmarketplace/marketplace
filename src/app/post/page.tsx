@@ -30,6 +30,8 @@ import {
 import {
   fetchCategoryAttributes,
   saveListingValues,
+  specFieldView,
+  applyAttributeValue,
   type CategoryAttribute,
 } from "@/lib/attributes";
 import {
@@ -1768,50 +1770,70 @@ export default function PostPage() {
                     <p className="text-xs font-bold uppercase tracking-wide text-sky-700 sm:col-span-2">
                       📋 Specifications
                     </p>
-                    {attrDefs.map((a) => (
-                      <label
-                        key={a.id}
-                        className="text-sm font-semibold text-zinc-800"
-                      >
-                        {a.name}
-                        {a.required ? " *" : ""}
-                        {a.kind === "select" ? (
-                          <select
-                            value={attrValues[a.id] ?? ""}
-                            onChange={(e) =>
-                              setAttrValues((v) => ({
-                                ...v,
-                                [a.id]: e.target.value,
-                              }))
-                            }
-                            className="field field-lg mt-1.5 font-normal"
-                          >
-                            <option value="">Choose…</option>
-                            {(a.options ?? []).map((o) => (
-                              <option key={o} value={o}>
-                                {o}
+                    {attrDefs.map((a) => {
+                      // RUN-33 — Model stays locked until Make is picked,
+                      // then lists only that make's models.
+                      const view = specFieldView(a, attrValues, attrDefs);
+                      return (
+                        <label
+                          key={a.id}
+                          className="text-sm font-semibold text-zinc-800"
+                        >
+                          {a.name}
+                          {a.required ? " *" : ""}
+                          {a.kind === "select" ? (
+                            <select
+                              value={attrValues[a.id] ?? ""}
+                              disabled={view.locked}
+                              onChange={(e) =>
+                                setAttrValues((v) =>
+                                  applyAttributeValue(
+                                    attrDefs,
+                                    a,
+                                    e.target.value,
+                                    v,
+                                  ),
+                                )
+                              }
+                              className="field field-lg mt-1.5 font-normal"
+                            >
+                              <option value="">
+                                {view.locked && view.parentName
+                                  ? `Choose ${view.parentName} first…`
+                                  : "Choose…"}
                               </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            type={a.kind === "number" ? "number" : "text"}
-                            inputMode={a.kind === "number" ? "decimal" : undefined}
-                            value={attrValues[a.id] ?? ""}
-                            onChange={(e) =>
-                              setAttrValues((v) => ({
-                                ...v,
-                                [a.id]: e.target.value,
-                              }))
-                            }
-                            placeholder={
-                              a.kind === "number" ? "e.g. 5000" : ""
-                            }
-                            className="field field-lg mt-1.5 font-normal"
-                          />
-                        )}
-                      </label>
-                    ))}
+                              {view.options.map((o) => (
+                                <option key={o} value={o}>
+                                  {o}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type={a.kind === "number" ? "number" : "text"}
+                              inputMode={
+                                a.kind === "number" ? "decimal" : undefined
+                              }
+                              value={attrValues[a.id] ?? ""}
+                              onChange={(e) =>
+                                setAttrValues((v) =>
+                                  applyAttributeValue(
+                                    attrDefs,
+                                    a,
+                                    e.target.value,
+                                    v,
+                                  ),
+                                )
+                              }
+                              placeholder={
+                                a.kind === "number" ? "e.g. 5000" : ""
+                              }
+                              className="field field-lg mt-1.5 font-normal"
+                            />
+                          )}
+                        </label>
+                      );
+                    })}
                   </div>
                 )}
 

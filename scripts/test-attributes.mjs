@@ -475,6 +475,83 @@ if (!attrMissing || !phoneMissing) {
     );
   }
 
+  // --- RUN-33: Cars & Vehicles spec fields (skip-guarded) -------------
+  // Pure seed — 0 rows, or the two RUN-33 columns not existing yet,
+  // means Tony hasn't run RUN-THIS-IN-SUPABASE-33.sql, so the checks
+  // sit out (same pattern as RUN-32 above).
+  const cars = await anon
+    .from("category_attributes")
+    .select(
+      "name, kind, options, required, position, depends_on, options_map",
+    )
+    .eq("category", "Cars & Vehicles")
+    .order("position");
+  const carsSeeded = !cars.error && (cars.data ?? []).length > 0;
+  if (carsSeeded) {
+    const by = Object.fromEntries((cars.data ?? []).map((r) => [r.name, r]));
+    const expected = [
+      "Make",
+      "Model",
+      "Year of Manufacture",
+      "Transmission",
+      "Color",
+      "Interior Color",
+      "Registered Car",
+    ];
+    check(
+      "RUN-33: the 7 cars fields, right names, in order, all optional",
+      expected.every(
+        (n, i) => by[n] && by[n].position === i + 1 && by[n].required === false,
+      ),
+      JSON.stringify((cars.data ?? []).map((r) => `${r.position}:${r.name}`)),
+    );
+
+    const makes = by["Make"]?.options ?? [];
+    const map = by["Model"]?.options_map ?? {};
+    const badLists = Object.entries(map).filter(
+      ([, l]) => !Array.isArray(l) || l.length === 0 || l[l.length - 1] !== "Other",
+    );
+    check(
+      "RUN-33: Model depends on Make, keyed to every make, all lists end Other",
+      by["Model"]?.depends_on === "Make" &&
+        makes.length >= 100 &&
+        Object.keys(map).length === makes.length &&
+        makes.every((m) => Array.isArray(map[m]) && map[m].length > 0) &&
+        badLists.length === 0,
+      JSON.stringify({
+        depends: by["Model"]?.depends_on,
+        makes: makes.length,
+        keys: Object.keys(map).length,
+        bad: badLists.map(([k]) => k).slice(0, 5),
+      }),
+    );
+
+    check(
+      "RUN-33: year range, transmission, registered, colour picks",
+      (by["Year of Manufacture"]?.options ?? []).length >= 50 &&
+        by["Year of Manufacture"]?.options?.[0] === "2027" &&
+        JSON.stringify(by["Transmission"]?.options) ===
+          JSON.stringify(["Automatic", "Manual", "CVT", "Dual-Clutch (DCT)"]) &&
+        JSON.stringify(by["Registered Car"]?.options) ===
+          JSON.stringify(["Yes", "No"]) &&
+        (by["Color"]?.options ?? []).length >= 14 &&
+        (by["Interior Color"]?.options ?? []).length >= 9,
+      JSON.stringify({
+        years: (by["Year of Manufacture"]?.options ?? []).length,
+        first: by["Year of Manufacture"]?.options?.[0],
+        colours: (by["Color"]?.options ?? []).length,
+        interior: (by["Interior Color"]?.options ?? []).length,
+      }),
+    );
+  } else if (
+    cars.error &&
+    !/depends_on|options_map|PGRST204/i.test(cars.error.message ?? "")
+  ) {
+    check("Cars & Vehicles spec fields readable", false, cars.error.message);
+  } else {
+    console.log("  SKIP  RUN-33 not applied yet — cars spec checks skipped");
+  }
+
   // --- Cleanup: audit rows, TEST ONLY data, throwaway accounts --------
   await svc.from("admin_audit_logs").delete().in("actor_id", ids);
   await svc.from("category_attributes").delete().like("name", "TEST ONLY%");

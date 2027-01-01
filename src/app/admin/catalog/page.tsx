@@ -623,9 +623,15 @@ export default function AdminCatalogPage() {
                               })
                             }
                             placeholder={a.kind === "select" ? "a, b, c" : ""}
-                            disabled={a.kind !== "select"}
+                            disabled={a.kind !== "select" || !!a.depends_on}
                             className={`${inputCls} w-40 disabled:bg-zinc-50`}
                           />
+                          {a.depends_on && (
+                            <p className="mt-0.5 max-w-44 text-[10px] leading-tight text-amber-700">
+                              Keyed per {a.depends_on} in SQL (RUN-33) — the
+                              choices entered here do not apply
+                            </p>
+                          )}
                         </td>
                         <td className="px-2 py-1.5 text-center">
                           <input

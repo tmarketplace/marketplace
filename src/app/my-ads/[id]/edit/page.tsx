@@ -27,6 +27,8 @@ import {
   fetchCategoryAttributes,
   fetchListingValues,
   saveListingValues,
+  specFieldView,
+  applyAttributeValue,
   type CategoryAttribute,
 } from "@/lib/attributes";
 
@@ -1061,39 +1063,70 @@ function EditAdContent() {
             <p className="text-sm font-medium text-sky-800 sm:col-span-2">
               📋 Specifications
             </p>
-            {attrDefs.map((a) => (
-              <label key={a.id} className="text-sm font-medium">
-                {a.name}
-                {a.required ? " *" : ""}
-                {a.kind === "select" ? (
-                  <select
-                    value={attrValues[a.id] ?? originalValues[a.id] ?? ""}
-                    onChange={(e) =>
-                      setAttrValues((v) => ({ ...v, [a.id]: e.target.value }))
-                    }
-                    className="field field-lg mt-1"
-                  >
-                    <option value="">Choose…</option>
-                    {(a.options ?? []).map((o) => (
-                      <option key={o} value={o}>
-                        {o}
+            {attrDefs.map((a) => {
+              // RUN-33 — Model stays locked until Make is picked, then
+              // lists only that make's models. The saved ad's values
+              // count as held, so read them as well as the live ones.
+              const view = specFieldView(
+                a,
+                { ...originalValues, ...attrValues },
+                attrDefs,
+              );
+              return (
+                <label key={a.id} className="text-sm font-medium">
+                  {a.name}
+                  {a.required ? " *" : ""}
+                  {a.kind === "select" ? (
+                    <select
+                      value={attrValues[a.id] ?? originalValues[a.id] ?? ""}
+                      disabled={view.locked}
+                      onChange={(e) =>
+                        setAttrValues((v) =>
+                          applyAttributeValue(
+                            attrDefs,
+                            a,
+                            e.target.value,
+                            v,
+                            originalValues,
+                          ),
+                        )
+                      }
+                      className="field field-lg mt-1"
+                    >
+                      <option value="">
+                        {view.locked && view.parentName
+                          ? `Choose ${view.parentName} first…`
+                          : "Choose…"}
                       </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type={a.kind === "number" ? "number" : "text"}
-                    inputMode={a.kind === "number" ? "decimal" : undefined}
-                    value={attrValues[a.id] ?? originalValues[a.id] ?? ""}
-                    onChange={(e) =>
-                      setAttrValues((v) => ({ ...v, [a.id]: e.target.value }))
-                    }
-                    placeholder={a.kind === "number" ? "e.g. 5000" : ""}
-                    className="field field-lg mt-1"
-                  />
-                )}
-              </label>
-            ))}
+                      {view.options.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type={a.kind === "number" ? "number" : "text"}
+                      inputMode={a.kind === "number" ? "decimal" : undefined}
+                      value={attrValues[a.id] ?? originalValues[a.id] ?? ""}
+                      onChange={(e) =>
+                        setAttrValues((v) =>
+                          applyAttributeValue(
+                            attrDefs,
+                            a,
+                            e.target.value,
+                            v,
+                            originalValues,
+                          ),
+                        )
+                      }
+                      placeholder={a.kind === "number" ? "e.g. 5000" : ""}
+                      className="field field-lg mt-1"
+                    />
+                  )}
+                </label>
+              );
+            })}
           </div>
         )}
 
