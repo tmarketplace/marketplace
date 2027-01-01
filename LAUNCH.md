@@ -185,6 +185,31 @@
 > count still **5** after the full run (no leaks).
 > Remaining: Tony reviews → ONE `--prod` on 20 Jan.
 >
+> **31 Dec — THREE-LEVEL TREE: Fashion › Kids › Backpacks & Bags /
+> Boys / Girls / Unisex Kids — RUN-31 APPLIED by Tony 31 Dec (commit
+> `f9e882d`, draft deploy `6b36bb76`, alias verified).** Level-2 rows
+> renamed to the plain Jiji names (`Kids' Clothing` → `Kids`,
+> `Baby Clothing` → `Baby`, tagged ads follow along), `parent` column
+> on `subcategories` (null = level 2) + `sub_subcategory` on `listings`
+> (an ad stores BOTH levels, so a level-2 chip still catches every
+> child), the four children seeded under Kids — Baby stays a leaf,
+> extendable later with the same insert. Code: `fetchSubcategories(
+> category, parent?)` degrades pre-RUN-31 (missing column → level-2
+> retries unfiltered, level-3 reports "no children"); /post gets a
+> required third dropdown (draft, preview crumb, both validators, and
+> the insert strips only `sub_subcategory` on a missing-column error so
+> photos/condition/deal type survive); edit gets an optional third
+> dropdown; browse gets the third pill row + `sub2` URL param +
+> `eq(sub_subcategory)` filter on the RUN-25 degradation ladder +
+> an active-filter chip whose level-2 clear kills its level-3 pick;
+> ad breadcrumb is now `Fashion › Kids › Boys`. Verified live on the
+> draft: third row in the served HTML with `sub2` hrefs, filter URL
+> 200, anon REST returns the renamed 8 level-2 + 4 children rows,
+> `sub_subcategory` marker in the /post chunk. Gates: tsc 0 · build
+> green · eslint 8 · suite **492/492** (4 new skip-guarded checks in
+> test-catalog activated by RUN-31). Remaining: Tony reviews → ONE
+> `--prod` on 20 Jan.
+>
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3
 > Beat Jiji waves + the upload fix are already on the same draft.** Tony approved a 3-wave Jiji-parity push (all before the
