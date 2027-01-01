@@ -8,7 +8,7 @@ import {
   loadPublicCatalog,
   type CatalogCategory,
 } from "@/lib/catalog";
-import { computePriceStats, formatPrice } from "@/lib/listings";
+import { computePriceStats, formatNaira, formatPrice } from "@/lib/listings";
 import { attachSellers } from "@/lib/sellers";
 import { stateSearchTerm } from "@/lib/locations";
 import BannerSlot from "@/components/BannerSlot";
@@ -233,13 +233,14 @@ function ActiveFilters({ query }: { query: ListingQuery }) {
   if (min && !Number.isNaN(Number(min)))
     chips.push({
       key: "min",
-      label: `Min ${formatPrice(Number(min))}`,
+      // A bound is a number, not an asking price — never "Min Free".
+      label: `Min ${formatNaira(Number(min))}`,
       clear: { min: undefined },
     });
   if (max && !Number.isNaN(Number(max)))
     chips.push({
       key: "max",
-      label: `Max ${formatPrice(Number(max))}`,
+      label: `Max ${formatNaira(Number(max))}`,
       clear: { max: undefined },
     });
   if (sort && sort !== "newest")

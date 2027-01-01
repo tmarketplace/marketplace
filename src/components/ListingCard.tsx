@@ -85,7 +85,7 @@ export default function ListingCard({ listing }: { listing: Listing }) {
       <div className="flex flex-1 flex-col p-3">
         <span className="text-base font-semibold text-emerald-700">
           {priceLabel(listing)}
-          {listing.purpose === "rent" && (
+          {listing.purpose === "rent" && listing.price !== 0 && (
             <span className="text-xs font-medium text-zinc-500"> /yr</span>
           )}
         </span>

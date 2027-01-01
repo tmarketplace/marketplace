@@ -174,9 +174,9 @@ export function isTop(listing: {
   return !!listing.top_until && new Date(listing.top_until) > new Date();
 }
 
-export function formatPrice(price: number | null | undefined): string {
-  // null = a pure swap asked for no cash (0026) — nothing to format.
-  if (price == null) return "—";
+/** Raw money formatting — never says "Free". For filters and guides,
+ *  where a number is a bound, not an asking price. */
+export function formatNaira(price: number): string {
   // TODO(later): detect visitor country and pick currency automatically
   // (e.g.₦ for Nigeria, £ for UK). For now: Naira.
   return new Intl.NumberFormat("en-NG", {
@@ -184,6 +184,16 @@ export function formatPrice(price: number | null | undefined): string {
     currency: "NGN",
     maximumFractionDigits: 0,
   }).format(price);
+}
+
+/** Asking price for an ad: ₦0 means the item is FREE (Craigslist-style,
+ *  valid in every section), null means a swap with no cash asked. */
+export function formatPrice(price: number | null | undefined): string {
+  // null = a pure swap asked for no cash (0026) — nothing to format.
+  if (price == null) return "—";
+  // A zero price is not "no money", it's "free" — say so out loud.
+  if (price === 0) return "Free";
+  return formatNaira(price);
 }
 
 /** Compact price line for an ad: "₦750,000", "Swap", "Swap · +₦5,000". */
@@ -243,8 +253,10 @@ export function computePriceStats(values: number[]): {
   median: number;
   count: number;
 } | null {
+  // Free ads (price 0) are excluded: a giveaway must not drag the
+  // guide's floor to "Free". Only real asking prices make a market.
   const prices = values
-    .filter((n) => Number.isFinite(n) && n >= 0)
+    .filter((n) => Number.isFinite(n) && n > 0)
     .sort((a, b) => a - b);
   if (prices.length < 2) return null;
   const min = prices[0];

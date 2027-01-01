@@ -147,6 +147,9 @@ function EditAdContent() {
   // Property can never be swapped — derived, so a category change
   // mid-edit never fights a stored toggle value.
   const effectiveDeal: "sale" | "swap" = isRealEstate ? "sale" : dealType;
+  // A sale ad priced at 0 is a giveaway — it renders "Free" everywhere,
+  // so the form must not offer a Negotiable/Fixed choice for it either.
+  const isFree = effectiveDeal === "sale" && price.trim() !== "" && Number(price) === 0;
 
   // Redirect guests to the login page
   useEffect(() => {
@@ -473,9 +476,15 @@ function EditAdContent() {
 
     const parsedPrice = Number(price);
     // Sale ads must be priced; swap ads may leave cash empty (0026).
+    // Empty is NOT a price: 0 must be typed (or picked via 🎁 Free), so
+    // clearing the field can't quietly turn a paid ad into a free one.
     if (effectiveDeal === "sale") {
-      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-        setError("Please enter a valid price.");
+      if (
+        price.trim() === "" ||
+        !Number.isFinite(parsedPrice) ||
+        parsedPrice < 0
+      ) {
+        setError("Please enter a valid price — use 🎁 Free for a giveaway.");
         return;
       }
     } else if (
@@ -486,7 +495,7 @@ function EditAdContent() {
       return;
     }
     // null in the row only for a swap with no cash asked — sale prices
-    // are validated above (empty still means ₦0, as before).
+    // are validated above (0 = free, shown as "Free" everywhere).
     const priceValue =
       effectiveDeal === "swap" && price.trim() === "" ? null : parsedPrice;
     if (title.trim().length < 3) {
@@ -847,28 +856,54 @@ function EditAdContent() {
         </label>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium">
-            {effectiveDeal === "swap" ? (
-              <>
-                Cash wanted (₦){' '}
-                <span className="font-normal text-zinc-500">— optional</span>
-              </>
-            ) : (
-              <>Price (₦) *</>
+          <div className="text-sm font-medium">
+            <label htmlFor="edit-price" className="block">
+              {effectiveDeal === "swap" ? (
+                <>
+                  Cash wanted (₦){' '}
+                  <span className="font-normal text-zinc-500">— optional</span>
+                </>
+              ) : (
+                <>Price (₦) *</>
+              )}
+              <input
+                id="edit-price"
+                type="number"
+                required={effectiveDeal === "sale"}
+                min={0}
+                step="1"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder={
+                  effectiveDeal === "swap" ? "0 or empty = straight swap" : "0 for free"
+                }
+                className="field field-lg mt-1"
+              />
+            </label>
+            {/* Craigslist-style giveaway: one tap writes 0, the ad then
+                reads "Free" everywhere. Sale ads only. */}
+            {effectiveDeal === "sale" && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPrice(isFree ? "" : "0")}
+                  aria-pressed={isFree}
+                  className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
+                    isFree
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-500/20"
+                      : "border-zinc-200 bg-white text-zinc-600 hover:border-emerald-300 hover:text-emerald-700"
+                  }`}
+                >
+                  🎁 Free
+                </button>
+                {isFree && (
+                  <span className="text-xs font-medium text-emerald-600">
+                    This ad will show as <strong>Free</strong>
+                  </span>
+                )}
+              </div>
             )}
-            <input
-              type="number"
-              required={effectiveDeal === "sale"}
-              min={0}
-              step="1"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder={
-                effectiveDeal === "swap" ? "0 or empty = straight swap" : "0 for free"
-              }
-              className="field field-lg mt-1"
-            />
-          </label>
+          </div>
           <label className="text-sm font-medium">
             Category *
             <select
@@ -931,8 +966,9 @@ function EditAdContent() {
         )}
 
         {/* RUN-24 — how firm the price is (Negotiable preselected);
-            swaps have no price to be firm about. */}
-        {effectiveDeal !== "swap" && (
+            swaps have no price to be firm about, and neither does a
+            free ad (nothing to negotiate). */}
+        {effectiveDeal !== "swap" && Number(price) > 0 && (
           <div>
             <p className="text-sm font-medium">Price type</p>
             <div className="mt-1.5 grid gap-2 sm:grid-cols-2">

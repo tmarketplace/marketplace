@@ -229,6 +229,8 @@ async function ListingContent({
     );
   }
 
+  // Free (₦0) leads on its own — "Free /year" would read as a price.
+  const freeAd = !isSwap && listing.price === 0;
   const priceBlock = isSwap ? (
     <>
       Swap
@@ -242,7 +244,7 @@ async function ListingContent({
   ) : (
     <>
       {formatPrice(listing.price)}
-      {listing.purpose === "rent" && (
+      {listing.purpose === "rent" && !freeAd && (
         <span className="text-base font-medium text-zinc-500"> /year</span>
       )}
     </>
@@ -392,12 +394,14 @@ async function ListingContent({
             {listing.title}
           </h1>
           {/* RUN-24 — the price with its Negotiable/Fixed pill beside it
-              (preselected Negotiable on the post form; hidden for swaps) */}
+              (preselected Negotiable on the post form; hidden for swaps
+              and for free ads — nothing to negotiate about) */}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <p className="text-3xl font-extrabold tracking-tight text-emerald-700 sm:text-4xl">
               {priceBlock}
             </p>
             {!isSwap &&
+              !freeAd &&
               (listing.price_type === "negotiable" ||
                 listing.price_type === "fixed") && (
                 <span

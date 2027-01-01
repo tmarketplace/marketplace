@@ -101,7 +101,7 @@ function PreviewCard({
         : "Swap"
       : hasPrice
         ? formatPrice(parsed)
-        : "₦0";
+        : "—";
 
   const badgeText =
     dealType === "swap"
@@ -143,7 +143,7 @@ function PreviewCard({
       <div className="p-3">
         <p className="text-base font-semibold text-emerald-700">
           {priceLabel}
-          {purpose === "rent" && (
+          {purpose === "rent" && hasPrice && parsed > 0 && (
             <span className="text-xs font-medium text-zinc-500"> /yr</span>
           )}
         </p>
@@ -321,6 +321,9 @@ export default function PostPage() {
   // Property can never be swapped — derived (no effect) so switching
   // categories mid-wizard never fights a stored toggle value.
   const effectiveDeal: "sale" | "swap" = isRealEstate ? "sale" : dealType;
+  // A sale ad priced at 0 is a giveaway — it renders "Free" everywhere,
+  // so the form must not offer a Negotiable/Fixed choice for it either.
+  const isFree = effectiveDeal === "sale" && price.trim() !== "" && Number(price) === 0;
 
   // Redirect guests to the login page
   useEffect(() => {
@@ -1280,7 +1283,11 @@ export default function PostPage() {
       return hasPrice && parsed > 0 ? `Swap · +${formatPrice(parsed)}` : "Swap";
     }
     if (!hasPrice) return "—";
-    return `${formatPrice(parsed)}${purpose === "rent" ? " /year" : ""}`;
+    // Free leads alone — "Free /year" reads like a price.
+    const free = parsed === 0;
+    return `${formatPrice(parsed)}${
+      purpose === "rent" && !free ? " /year" : ""
+    }`;
   }
 
   return (
@@ -1548,32 +1555,59 @@ export default function PostPage() {
                 </label>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="text-sm font-semibold text-zinc-800">
-                    {effectiveDeal === "swap" ? (
-                      <>
-                        Cash wanted (₦){" "}
-                        <span className="font-normal text-zinc-500">
-                          — optional
-                        </span>
-                      </>
-                    ) : (
-                      <>Price (₦) *</>
+                  <div className="text-sm font-semibold text-zinc-800">
+                    <label htmlFor="post-price" className="block">
+                      {effectiveDeal === "swap" ? (
+                        <>
+                          Cash wanted (₦){" "}
+                          <span className="font-normal text-zinc-500">
+                            — optional
+                          </span>
+                        </>
+                      ) : (
+                        <>Price (₦) *</>
+                      )}
+                      <input
+                        id="post-price"
+                        type="number"
+                        required={effectiveDeal === "sale"}
+                        min={0}
+                        step="1"
+                        value={price}
+                        onChange={(e) => setPrice(e.target.value)}
+                        placeholder={
+                          effectiveDeal === "swap"
+                            ? "0 or empty = straight swap"
+                            : "0 for free"
+                        }
+                        className="field field-lg mt-1.5 font-normal"
+                      />
+                    </label>
+                    {/* Craigslist-style giveaway: one tap writes 0, the
+                        ad then reads "Free" everywhere. Sale ads only —
+                        a swap with no cash is already a straight swap. */}
+                    {effectiveDeal === "sale" && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPrice(isFree ? "" : "0")}
+                          aria-pressed={isFree}
+                          className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
+                            isFree
+                              ? "border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-500/20"
+                              : "border-zinc-200 bg-white text-zinc-600 hover:border-emerald-300 hover:text-emerald-700"
+                          }`}
+                        >
+                          🎁 Free
+                        </button>
+                        {isFree && (
+                          <span className="text-xs font-medium text-emerald-600">
+                            This ad will show as <strong>Free</strong>
+                          </span>
+                        )}
+                      </div>
                     )}
-                    <input
-                      type="number"
-                      required={effectiveDeal === "sale"}
-                      min={0}
-                      step="1"
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value)}
-                      placeholder={
-                        effectiveDeal === "swap"
-                          ? "0 or empty = straight swap"
-                          : "0 for free"
-                      }
-                      className="field field-lg mt-1.5 font-normal"
-                    />
-                  </label>
+                  </div>
                   <label className="text-sm font-semibold text-zinc-800">
                     Category *
                     <select
@@ -1632,8 +1666,9 @@ export default function PostPage() {
                 )}
 
                 {/* RUN-24 — how firm the price is (Negotiable comes
-                    preselected); swaps have no price to be firm about. */}
-                {effectiveDeal !== "swap" && (
+                    preselected); swaps have no price to be firm about,
+                    and neither does a free ad (nothing to negotiate). */}
+                {effectiveDeal !== "swap" && Number(price) > 0 && (
                   <div>
                     <p className="text-sm font-semibold text-zinc-800">
                       Price type
