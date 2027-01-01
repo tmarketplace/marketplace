@@ -287,12 +287,39 @@
 > (`Temp\opencode`, local only, changes no test and no assertion)
 > pins that one hostname to the healthy `172.64.149.246` — proven by
 > pinning the bad IP (0/10 fetches) against the good one (10/10).
-> Remaining: Tony posts a test photo to confirm the badge → ONE
+> Watermark confirmed working by Tony ("perfect it work now") → ONE
 > `--prod` on 20 Jan.
 >
+> **1 Jan — FREE PRICE, Craigslist-style (draft `6b38365c`, commit
+> `df879b2`).** Any sale ad priced ₦0 already passed validation and
+> `listings_price_check`, but rendered as "₦0" everywhere. Now
+> `formatPrice(0)` → **"Free"** in one place, fixing cards, My ads,
+> chat, the ad page, both admin tables, both post/edit previews and
+> the SEO title. New `formatNaira()` keeps the Min/Max browse chips
+> numeric (a Min-0 filter must not read "Min Free");
+> `computePriceStats` now excludes 0 so one giveaway cannot drag the
+> price guide to "Free – ₦850,000" (an all-free category returns
+> null → guide hides — correct, there is no market price to quote);
+> this covers both the category guide and the same-model market line.
+> **🎁 Free** button on /post + the edit form (sale ads only) writes
+> 0, the live preview flips to "Free" and a green line confirms it;
+> Price type (Negotiable/Fixed) hides while price is 0 or empty and
+> returns the moment a number is typed; no "Free /year" or "/yr"
+> suffix anywhere and the pill is hidden on free ad pages. Bug fixed
+> en route: clearing the price field on the edit form used to save ₦0
+> and silently turn a paid ad into a free one — empty is now
+> rejected ("use 🎁 Free for a giveaway"). No SQL, no migration and
+> no new test files (the schema already allowed price 0; `scripts/`
+> never imports `src/lib/`, so nothing in the suite can observe it).
+> Gates: tsc 0 · build green · eslint 8 · suite fresh **498/498**
+> (404 + 94). Draft markers: `This ad will show as`, `en-NG`,
+> `Photo could not be decoded.`, `options_map`, `depends_on` — 15/15
+> checks, 6 pages 200.
+>
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
-> by Tony ("wow it perfect now thank you").** All 3
-> Beat Jiji waves + the upload fix are already on the same draft.** Tony approved a 3-wave Jiji-parity push (all before the
+> by Tony ("wow it perfect now thank you").** All 3 Beat Jiji waves +
+> the upload fix are already on the same draft. Tony approved a
+> 3-wave Jiji-parity push (all before the
 > 20 Jan promote, riding the same single `--prod`) plus four decisions:
 > optional seller phone, public view counts, restyle the two existing
 > boost tiers (no new VIP tier), full specs/attribute system per
