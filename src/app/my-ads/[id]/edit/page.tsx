@@ -109,6 +109,8 @@ function EditAdContent() {
   // from the profile, saved with the ad. Empty = chat-only.
   const [phone, setPhone] = useState("");
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
+  // Watermark badge (1 Jan): the seller's name under "Posted on Tonlists".
+  const [profileName, setProfileName] = useState<string>("");
   // Wave 2 — the specs system (RUN-22): the category's fields, what
   // the ad already said (loaded once with the listing), and current
   // edits. null defs = no RUN-22 / no fields yet.
@@ -181,14 +183,17 @@ function EditAdContent() {
     let cancelled = false;
     supabase
       .from("profiles")
-      .select("phone")
+      .select("phone, full_name")
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (!cancelled && data && typeof data.phone === "string") {
-          setProfilePhone(data.phone);
-          setPhone(data.phone);
+        if (cancelled || !data) return;
+        if (typeof data.full_name === "string" && data.full_name.trim()) {
+          setProfileName(data.full_name.trim());
         }
+        if (typeof data.phone !== "string") return;
+        setProfilePhone(data.phone);
+        setPhone(data.phone);
       });
     return () => {
       cancelled = true;
@@ -549,7 +554,10 @@ function EditAdContent() {
       for (const photo of newPhotos) {
         let watermarked: Blob;
         try {
-          watermarked = await watermarkImage(photo.file);
+          watermarked = await watermarkImage(
+            photo.file,
+            profileName || user.user_metadata?.name || "",
+          );
         } catch {
           throw new Error(
             `Couldn't process "${photo.file.name}" — please use JPG or PNG photos.`,
@@ -1160,9 +1168,9 @@ function EditAdContent() {
           </p>
           <p className="mt-0.5 text-xs text-zinc-500">
             Tap ⭐ Make cover on any photo to choose the cover. New photos
-            are watermarked with{" "}
-            <strong>Tonlists</strong>, and any picture uploaded before — by you
-            or anyone else — is rejected.
+            get a centred <strong>Posted on Tonlists</strong> mark with your
+            name, and any picture uploaded before — by you or anyone else —
+            is rejected.
           </p>
           <input
             type="file"

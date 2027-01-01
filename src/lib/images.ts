@@ -44,10 +44,20 @@ export async function imageHash(file: File): Promise<string> {
 }
 
 /**
- * Stamps a repeating diagonal "Tonlists" watermark across the photo and
- * returns it as a JPEG blob (EXIF orientation respected).
+ * Jiji-style centre badge (Tony, 1 Jan): ONE mark, dead centre —
+ * "Posted on Tonlists" with the seller's name under it, white with a
+ * dark outline so it reads on light and dark photos alike. Returns a
+ * JPEG blob (EXIF orientation respected).
+ *
+ * The blank-canvas guard still protects against dead decodes, but it
+ * now only runs when the device's pixel readback is trustworthy: a
+ * broken readback used to false-positive here and silently ship the
+ * photo with NO watermark at all ("the trademark is no more").
  */
-export async function watermarkImage(file: File): Promise<Blob> {
+export async function watermarkImage(
+  file: File,
+  sellerName = "",
+): Promise<Blob> {
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   const canvas = document.createElement("canvas");
   canvas.width = bmp.width;
@@ -60,32 +70,43 @@ export async function watermarkImage(file: File): Promise<Blob> {
 
   // Some devices decode to a canvas with the right size but no pixels
   // (fully transparent). Rather than watermarking and shipping a blank
-  // picture, send the original file through untouched.
-  if (canvasIsBlank(ctx, canvas.width, canvas.height)) return file;
+  // picture, send the original file through untouched — but only when
+  // the check itself can be trusted (see readbackHealthy below).
+  if (readbackHealthy() && canvasIsBlank(ctx, canvas.width, canvas.height)) {
+    return file;
+  }
 
-  const minSide = Math.min(canvas.width, canvas.height);
-  const fontSize = Math.max(18, Math.round(minSide / 14));
+  const { width: w, height: h } = canvas;
+  const name = sellerName.trim().slice(0, 40);
+  const lines = name ? ["Posted on Tonlists", name] : ["Posted on Tonlists"];
+
+  let fontSize = Math.max(16, Math.round(Math.min(w, h) / 12));
 
   ctx.save();
-  ctx.rotate((-30 * Math.PI) / 180);
-  ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(255,255,255,0.30)";
-  ctx.strokeStyle = "rgba(0,0,0,0.30)";
-  ctx.lineWidth = Math.max(1, fontSize / 16);
+  ctx.lineJoin = "round";
 
-  const text = "Tonlists";
-  const textWidth = ctx.measureText(text).width;
-  const stepX = textWidth + fontSize * 2.5;
-  const stepY = fontSize * 3.5;
-  const diag = Math.sqrt(canvas.width ** 2 + canvas.height ** 2);
-
-  for (let y = -diag; y < diag; y += stepY) {
-    for (let x = -diag; x < diag; x += stepX) {
-      ctx.strokeText(text, x, y);
-      ctx.fillText(text, x, y);
-    }
+  // Shrink until the longest line fits ~85% of the photo (long names,
+  // small photos); the loop's last pass also sets the font we draw with.
+  for (;;) {
+    ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    if (widest <= w * 0.85 || fontSize <= 10) break;
+    fontSize = Math.round(fontSize * 0.92);
   }
+
+  ctx.lineWidth = Math.max(2, fontSize / 8);
+  ctx.strokeStyle = "rgba(0,0,0,0.55)";
+  ctx.fillStyle = "rgba(255,255,255,0.80)";
+
+  const lineHeight = fontSize * 1.3;
+  const blockTop = h / 2 - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((line, i) => {
+    const y = blockTop + i * lineHeight;
+    ctx.strokeText(line, w / 2, y);
+    ctx.fillText(line, w / 2, y);
+  });
   ctx.restore();
 
   const blob = await new Promise<Blob | null>((resolve) =>
@@ -93,6 +114,30 @@ export async function watermarkImage(file: File): Promise<Blob> {
   );
   if (!blob) throw new Error("Could not process this photo.");
   return blob;
+}
+
+/**
+ * True when getImageData returns what was actually drawn. On some
+ * devices readback hands back all-transparent pixels for a perfectly
+ * good canvas — canvasIsBlank would then false-positive and skip the
+ * watermark. A tiny probe canvas with known pixels distinguishes the
+ * two cases; when readback is broken we skip the blank check and
+ * watermark anyway (a missing watermark is the bug we're fixing).
+ */
+function readbackHealthy(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    c.width = 2;
+    c.height = 2;
+    const x = c.getContext("2d");
+    if (!x) return false;
+    x.fillStyle = "#ff0000";
+    x.fillRect(0, 0, 2, 2);
+    const d = x.getImageData(0, 0, 1, 1).data;
+    return d[0] === 255 && d[1] === 0 && d[2] === 0 && d[3] === 255;
+  } catch {
+    return false;
+  }
 }
 
 /**

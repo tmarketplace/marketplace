@@ -291,6 +291,8 @@ export default function PostPage() {
   // from the profile, saved with the publish. Empty = chat-only.
   const [phone, setPhone] = useState("");
   const [profilePhone, setProfilePhone] = useState<string | null>(null);
+  // Watermark badge (1 Jan): the seller's name under "Posted on Tonlists".
+  const [profileName, setProfileName] = useState<string>("");
   // Wave 2 — the specs system (RUN-22): the chosen category's fields
   // and what the seller typed. null defs = no RUN-22 / no fields yet.
   const [attrDefs, setAttrDefs] = useState<CategoryAttribute[] | null>(null);
@@ -330,11 +332,15 @@ export default function PostPage() {
     let cancelled = false;
     supabase
       .from("profiles")
-      .select("phone")
+      .select("phone, full_name")
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (cancelled || !data || typeof data.phone !== "string") return;
+        if (cancelled || !data) return;
+        if (typeof data.full_name === "string" && data.full_name.trim()) {
+          setProfileName(data.full_name.trim());
+        }
+        if (typeof data.phone !== "string") return;
         setProfilePhone(data.phone);
         // A restored draft's own phone wins over the profile prefill.
         if (!draftApplied.current) setPhone(data.phone);
@@ -1088,7 +1094,10 @@ export default function PostPage() {
       for (const photo of photos) {
         let watermarked: Blob;
         try {
-          watermarked = await watermarkImage(photo.file);
+          watermarked = await watermarkImage(
+            photo.file,
+            profileName || user.user_metadata?.name || "",
+          );
         } catch {
           throw new Error(
             `Couldn't process "${photo.file.name}" — please use JPG or PNG photos.`,
@@ -1867,10 +1876,10 @@ export default function PostPage() {
                     className="mt-3 block w-full cursor-pointer text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-emerald-800 hover:file:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
                   />
                   <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-                    First photo = cover. Every photo is watermarked with{" "}
-                    <strong>Tonlists</strong>, and any picture uploaded before —
-                    by you or anyone else — is rejected. Max {MAX_PHOTO_MB}MB
-                    each, JPG or PNG.
+                    First photo = cover. Every photo gets a centred{" "}
+                    <strong>Posted on Tonlists</strong> mark with your name,
+                    and any picture uploaded before — by you or anyone else —
+                    is rejected. Max {MAX_PHOTO_MB}MB each, JPG or PNG.
                   </p>
                 </div>
 
