@@ -240,13 +240,25 @@
 > no name) — replacing the repeating diagonal Tonlists pattern. Name
 > comes from `profiles.full_name`, fetched alongside the contact
 > phone on both forms, falling back to auth `user_metadata.name`.
-> Root-cause fix for "the trademark is no more": the blank-canvas
-> guard now runs only when pixel readback is trustworthy — a broken
-> readback used to false-positive there and silently ship the photo
-> with NO watermark at all; a 2x2 probe canvas of known red pixels
-> detects that case, and we watermark anyway rather than drop the
-> mark. Only NEW uploads are affected (photos already in storage
-> untouched) and both forms' copy now says so. Batch B: **Cars &
+> Root-cause fix for "the trademark is no more" — **2nd pass, 1 Jan**:
+> Tony's photos carried NO badge at all (confirmed by downloading the
+> stored bytes and looking at them), so the first theory was wrong. The
+> ImageBitmap decode rasterised to nothing on his device, the
+> blank-canvas guard added 29 Dec rejected the upload and returned the
+> original file — a real photo, no watermark — and the old 2x2 probe
+> proved nothing about a full-size canvas, so it could not tell a dead
+> rasterise from a getImageData that lies. `watermarkImage` now decodes
+> via `paintPhoto()`: ImageBitmap first, then a plain `<img>` (an
+> entirely different decoder), with a known-colour probe painted first
+> and covered by the photo so `canvasIsBlank` is only trusted at THIS
+> canvas size; `willReadFrequently` matches `imageHash`. Zero-size
+> bitmaps and dead rasterises fall through instead of silently
+> unmarking the photo, and when both decoders fail the source bytes go
+> through untouched — a photo with no watermark beats a blank one.
+> Commit `c6846f9`, draft deploy `6b37f625`, marker
+> "Photo could not be decoded." verified in the served chunks. Only
+> NEW uploads are affected (photos already in storage untouched) and
+> both forms' copy now says so. Batch B: **Cars &
 > Vehicles** gains 7 optional fields — Make (185 worldwide makes,
 > full Chinese roster + truck/bus/motorcycle), Model (1350 entries
 > keyed per make, every list ends "Other"), Year of Manufacture
@@ -264,8 +276,19 @@
 > and the admin "RUN-33" note all present in served chunks, old
 > "watermarked with" copy gone, 5 pages 200. Gates: tsc 0 · build
 > green · eslint 8 · suite fresh **498/498** (495 pre-SQL, +3
-> activated by RUN-33). Remaining: Tony posts a test photo to
-> confirm the badge → ONE `--prod` on 20 Jan.
+> activated by RUN-33) — re-verified **498/498** after the 2nd-pass
+> watermark fix. **Ops note for any future suite run:** the project
+> hostname resolves to two Cloudflare IPs, and `104.18.38.10`
+> completes TCP but never TLS from this machine — so whenever the
+> resolver hands it out first, every fetch dies with
+> `UND_ERR_CONNECT_TIMEOUT` and random test files crash mid-run even
+> though Supabase reports all systems operational. Workaround used for
+> the clean run: `NODE_OPTIONS=--require pin-supabase-ip.cjs`
+> (`Temp\opencode`, local only, changes no test and no assertion)
+> pins that one hostname to the healthy `172.64.149.246` — proven by
+> pinning the bad IP (0/10 fetches) against the good one (10/10).
+> Remaining: Tony posts a test photo to confirm the badge → ONE
+> `--prod` on 20 Jan.
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3
