@@ -316,6 +316,34 @@
 > `Photo could not be decoded.`, `options_map`, `depends_on` — 15/15
 > checks, 6 pages 200.
 >
+> **1 Jan — NO "MAKE AN OFFER" ON FREE ADS (draft `6b384e5b`, commit
+> `1301cad`).** A Free ad still invited haggling in three places,
+> right beside the new Free price. The ad page's dark **🤝 Make an
+> offer** button now hides when `freeAd` — both the desktop rail and
+> the mobile sticky bar, where "Free" sat a few pixels above the
+> button. Chat keeps `grow`, so the row keeps its width. The chat
+> quick-message chips became price-aware (`chatQuickMessages(price)` /
+> `popupQuickMessages(price)` in `src/lib/quick-messages.ts`): a free
+> ad shows **"Is this still available?" + "Can I come and see it?"**
+> instead of "Is the price fixed?", "Make an offer" or "What's your
+> lowest price?" — two chips rather than one so the bar does not look
+> broken, and both strings already shipped. Only exactly 0 changes:
+> paid ads keep all 3/5, swaps keep theirs (cash-to-sweeten-a-swap is
+> legitimate), and an unknown price while the listing loads keeps the
+> full set so chips never flicker. `CHAT_QUICK_MESSAGES` /
+> `POPUP_QUICK_MESSAGES` are no longer exported, so nothing can hand a
+> free ad the price-question chips by accident. No SQL, no migration,
+> no new test files. Gates: tsc 0 · build green · eslint 8 · suite
+> **498/498** (404 + 94); regression markers 15/15, 6 pages 200.
+> **Review note:** this one has no chunk marker (the strings already
+> ship and the logic minifies away) and `shopperOnly` hides the offer
+> button from guests and from the owner — so it needs a logged-in
+> click-through, with an account that did NOT post the ad being
+> viewed. **The DB has 0 active free ads**, so Tony posting one (via
+> the new 🎁 Free button) tests both features at once: the form
+> button, then the ad page showing only Chat with 2 chips — against a
+> paid ad, which must still show 🤝 Make an offer with 3/5 chips.
+>
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3 Beat Jiji waves +
 > the upload fix are already on the same draft. Tony approved a
