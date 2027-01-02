@@ -12,7 +12,7 @@ import {
   type Message,
 } from "@/lib/chat";
 import { listingCoverImage, priceLabel, timeAgo } from "@/lib/listings";
-import { CHAT_QUICK_MESSAGES } from "@/lib/quick-messages";
+import { chatQuickMessages } from "@/lib/quick-messages";
 
 // Mark a thread read using the SERVER clock (mark_conversation_read, added
 // in 0008_chat_read_clock.sql). Message created_at uses the same clock, so a
@@ -379,7 +379,7 @@ function ThreadContent() {
             box so the message can still be edited before sending. */}
         {conv && conv.buyer_id === user?.id && (
           <div className="mb-2.5 flex flex-wrap gap-2">
-            {CHAT_QUICK_MESSAGES.map((q) => (
+            {chatQuickMessages(listing?.price).map((q) => (
               <button
                 key={q.label}
                 type="button"

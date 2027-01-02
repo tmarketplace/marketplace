@@ -579,17 +579,21 @@ async function ListingContent({
           </div>
 
           {/* 0024 — chat opens the quick-message popup; desktop gets the
-              same two actions as the sticky bar (0026). */}
+              same two actions as the sticky bar (0026). A free ad gets
+              only Chat: there is nothing to offer on a Free item — the
+              same reason its Negotiable/Fixed pill is hidden above. */}
           <div className="hidden gap-2 md:flex">
             <ChatButton listing={listing} grow />
-            <ChatButton
-              listing={listing}
-              grow
-              dark
-              shopperOnly
-              label="🤝 Make an offer"
-              preset="I'd like to make an offer: ₦"
-            />
+            {!freeAd && (
+              <ChatButton
+                listing={listing}
+                grow
+                dark
+                shopperOnly
+                label="🤝 Make an offer"
+                preset="I'd like to make an offer: ₦"
+              />
+            )}
           </div>
 
           {/* Safety tips */}
@@ -703,7 +707,9 @@ async function ListingContent({
       </section>
 
       {/* Sticky mobile contact bar — two high-contrast actions (0026):
-          price/title above, Chat + Make an offer always visible. */}
+          price/title above, Chat + Make an offer always visible. Free
+          ads show Chat alone (no offer to make) so the bar never puts
+          "🤝 Make an offer" next to a price of Free. */}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 px-4 py-3 shadow-[0_-6px_20px_rgba(24,24,27,0.08)] backdrop-blur md:hidden">
         <div className="mx-auto max-w-4xl">
           <div className="flex items-baseline justify-between gap-3">
@@ -716,15 +722,17 @@ async function ListingContent({
           </div>
           <div className="mt-2 flex gap-2">
             <ChatButton listing={listing} compact grow />
-            <ChatButton
-              listing={listing}
-              compact
-              grow
-              dark
-              shopperOnly
-              label="🤝 Make an offer"
-              preset="I'd like to make an offer: ₦"
-            />
+            {!freeAd && (
+              <ChatButton
+                listing={listing}
+                compact
+                grow
+                dark
+                shopperOnly
+                label="🤝 Make an offer"
+                preset="I'd like to make an offer: ₦"
+              />
+            )}
           </div>
         </div>
       </div>

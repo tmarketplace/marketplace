@@ -12,7 +12,7 @@ import {
   priceLabel,
   type Listing,
 } from "@/lib/listings";
-import { POPUP_QUICK_MESSAGES } from "@/lib/quick-messages";
+import { popupQuickMessages } from "@/lib/quick-messages";
 
 /**
  * "Chat with seller" (0024): the button no longer creates a thread —
@@ -206,7 +206,7 @@ export default function ChatButton({
                 Quick message — tap to edit
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {POPUP_QUICK_MESSAGES.map((q) => (
+                {popupQuickMessages(listing.price).map((q) => (
                   <button
                     key={q.label}
                     onClick={() => setText(q.text)}
