@@ -344,6 +344,59 @@
 > button, then the ad page showing only Chat with 2 chips — against a
 > paid ad, which must still show 🤝 Make an offer with 3/5 chips.
 >
+> **2 Jan — MOBILE BOTTOM NAV + PRICING PAGE SWITCH — RUN-34 written +
+> parse-checked, AWAITING TONY to run it in Supabase.** Batch A: phones
+> get a fixed 5-tab bar — **Home · Browse · Sell · Messages · Saved** —
+> so browsing is always one tap away; Profile moved into the header's
+> menu as **👤 My profile → /seller/{id}** (there is no `/profile`
+> route). `src/components/BottomNav.tsx` is `fixed inset-x-0 bottom-0
+> z-30`, `sm:hidden` (from 640px up the header nav does the job), active
+> tab emerald, existing `UnreadBadge` on Messages. Only the *active*
+> highlight reads the URL, so it sits behind `<Suspense>` with a neutral
+> fallback — the tabs are in the static shell, no layout shift, and Next
+> 16.5's instant-navigation validation passes. `<main>` gained
+> `pb-bottom-nav`: `--bottom-nav-h` is `calc(4.5rem +
+> env(safe-area-inset-bottom))` below 640px and `0px` above. The
+> ad-detail page keeps its own bottom — `body:has(.pb-safe-bar)` hides
+> the bar **and** zeroes the clearance, because that page's fixed
+> Chat / Make-an-offer contact bar already owns the space and two fixed
+> bars would stack. Chat's thread container moved from
+> `h-[calc(100dvh-8.5rem)]` to `.thread-height`
+> (`calc(100dvh - 8.5rem - var(--bottom-nav-h))` — identical on
+> desktop). Batch B: **/pricing is hidden by default.** RUN-34 adds ONE
+> column — `premium_settings.pricing_page_public boolean not null
+> default false` — plus ONE new RPC `admin_set_pricing_page_public
+> (p_public)`, guarded by `has_permission('settings.manage')` and
+> audit-logged as `settings.pricing_page`. **No existing function,
+> table, policy or column is touched**, so the suite cannot be affected
+> by running it. The gate is server-side in the new `src/proxy.ts`
+> (matcher `/pricing`) → **real HTTP 307 to `/`**: a layout
+> `redirect()` on its own can only arrive *inside* an already-started
+> 200 (`x-nextjs-postponed: 1`, the root layout is a static shell), which
+> curl and crawlers cannot follow. `app/pricing/layout.tsx` keeps its own
+> check as a safety net, plus `export const instant = false` — without
+> it `next build` refuses to prerender a route that reads the database.
+> Links to /pricing are gone from the header (desktop + mobile), the
+> footer and the homepage "Advertise on Tonlists" block;
+> `GoProButton` returns null unless the seller is already Pro (a Pro
+> seller keeps a **non-interactive** ⭐ badge — no renewal menu, because
+> that would still be an in-app upgrade) and `FeatureButton` returns null
+> unless the ad is already featured, which keeps its ⭐ Featured until
+> chip — status, not advertising. Admin → Payments gains a **Public
+> pricing page** switch (`settings.manage`) that reads the column
+> directly (pre-RUN-34 it shows `SetupCard RUN-THIS-IN-SUPABASE-34.sql`)
+> and pushes the new value to every open tab through
+> `setPricingPublic()` with no reload. `default false` means the site
+> behaves **identically with or without RUN-34**, so the SQL can run
+> before or after the deploy — only the switch needs it. No new test
+> files (`scripts/` never imports `src/lib/`). Gates: tsc 0 · build
+> green · eslint 8 · suite **498/498** (404 + 94; the first batch-2
+> attempt died on the known Cloudflare-IP flake and passed clean on
+> re-run with the pin). Verified locally: `GET /pricing` → **307
+> `location: /`**, `/` HTML carries the bottom nav and `pb-bottom-nav`
+> and has no `href="/pricing"` and no "Advertise on Tonlists", the
+> ad-detail shell carries `pb-safe-bar`.
+>
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3 Beat Jiji waves +
 > the upload fix are already on the same draft. Tony approved a
