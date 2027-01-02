@@ -345,7 +345,20 @@
 > paid ad, which must still show 🤝 Make an offer with 3/5 chips.
 >
 > **2 Jan — MOBILE BOTTOM NAV + PRICING PAGE SWITCH — RUN-34 written +
-> parse-checked, AWAITING TONY to run it in Supabase.** Batch A: phones
+> parse-checked, then APPLIED BY TONY (2 Jan; `pricing_page_public`
+> confirmed present and `false`).** On draft **deploy
+> `6b38a0e4bd822420dc319853`** (alias `tonlists-4fix`), markers verified
+> live: `/pricing` answers **200** where the previous alias answered
+> 307 — proof the proxy removal shipped — `/post` still serves the
+> `Make cover` + `restored your unfinished post` chunk, `/` and
+> `/listings` carry `pb-bottom-nav` with **zero** `href="/pricing"` and
+> zero "Advertise on Tonlists", and the ad-detail shell carries
+> `pb-safe-bar`. Both switch states were exercised end-to-end against a
+> local `next start` before the deploy: OFF → `/pricing` serves the
+> homepage and the links stay absent; ON (`pricing_page_public=true`,
+> flipped back to `false` afterwards) → `/pricing` renders `All prices
+> are in Naira` + `Featured Ads` and `/` gains `href="/pricing"` ×2
+> after JS. Batch A: phones
 > get a fixed 5-tab bar — **Home · Browse · Sell · Messages · Saved** —
 > so browsing is always one tap away; Profile moved into the header's
 > menu as **👤 My profile → /seller/{id}** (there is no `/profile`
