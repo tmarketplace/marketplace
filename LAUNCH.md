@@ -424,8 +424,8 @@
 > `/listings` HTML matches, and the ad-detail shell carries
 > `pb-safe-bar` (so `body:has(.pb-safe-bar)` CSS-hides the bar there).
 >
-> **2 Jan - OFFICIAL-STORE BULK CSV UPLOADER (RUN-35 written, awaiting
-> Tony's apply; draft deploy `6b38d549c4a426fda00dd81e`, alias
+> **2 Jan - OFFICIAL-STORE BULK CSV UPLOADER (RUN-35 APPLIED BY TONY,
+> 2 Jan; draft deploy `6b38d549c4a426fda00dd81e`, alias
 > `tonlists-4fix`, markers verified live).** My ads gains a **📥 Bulk Upload CSV** button rendered
 > only when `profiles.is_official_store === true` (defensive retry if
 > RUN-24's column is absent), so regular users never see it. The modal
