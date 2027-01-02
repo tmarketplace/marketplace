@@ -1,12 +1,13 @@
 -- RUN-35 - official-store bulk publish (Tonlists Direct CSV importer)
 -- (Tony, 1 Jan 2027)
 --
---   1. Amends moderate_listing() with a SCOPED exemption: when the
---      transaction-local GUC app.bulk_publish = 'on' AND the row owner
---      is an official store, the trigger leaves the row alone. The GUC
---      is only ever set inside bulk_publish_listings(), and the owner
---      is re-checked here too, so the anti-spam control is unchanged for
---      every normal insert/update and for every non-official account.
+--   1. Amends the CURRENT moderate_listing() body (0013_trust_moderation)
+--      with a SCOPED exemption: when the transaction-local GUC
+--      app.bulk_publish = 'on' AND the row owner is an official store,
+--      the trigger leaves the row alone. The GUC is only ever set inside
+--      bulk_publish_listings(), and the owner is re-checked here too, so
+--      the anti-spam / smart-moderation control is unchanged for every
+--      normal insert/update and for every non-official account.
 --   2. bulk_publish_listings(p_rows jsonb) - inserts 1..200 rows as the
 --      signed-in official store, forces user_id = auth.uid() and
 --      status = 'active', validates required fields, returns the rows.
@@ -14,7 +15,9 @@
 -- Additive + idempotent, safe to re-run.
 -- ============================================================
 
--- 1. Scoped exemption in the existing anti-spam trigger.
+-- 1. Scoped exemption in the existing anti-spam / smart-moderation trigger.
+--    Body below is 0013_trust_moderation.sql's moderate_listing() verbatim
+--    plus the RUN-35 GUC block right after BEGIN.
 create or replace function public.moderate_listing()
 returns trigger
 language plpgsql
@@ -23,6 +26,7 @@ set search_path = public
 as $$
 declare
   changed boolean;
+  v_eligible boolean;
 begin
   -- RUN-35: the bulk-publish RPC sets this for its own transaction only.
   -- Re-check the owner here too, so a leaked GUC still cannot publish a
@@ -37,18 +41,20 @@ begin
     return new;
   end if;
 
-  -- Admins approve, reject and edit freely.
+  -- Staff approve, reject and edit freely (0011's enforce_listing_perms
+  -- still checks their permissions for OTHER people's ads).
   if public.is_admin() then
     return new;
   end if;
 
-  -- Every brand-new ad waits for review.
-  if tg_op = 'INSERT' then
-    new.status := 'pending';
+  -- Taking your own ad DOWN (sold or hidden) is always allowed.
+  if tg_op = 'UPDATE'
+     and new.status in ('sold','removed')
+     and new.status is distinct from old.status then
     return new;
   end if;
 
-  changed :=
+  changed := tg_op = 'UPDATE' and (
        new.title is distinct from old.title
     or new.description is distinct from old.description
     or new.price is distinct from old.price
@@ -59,20 +65,45 @@ begin
     or new.condition is distinct from old.condition
     or new.property_type is distinct from old.property_type
     or new.purpose is distinct from old.purpose
-    or new.bedrooms is distinct from old.bedrooms;
+    or new.bedrooms is distinct from old.bedrooms
+  );
 
-  -- Publishing attempts (relist, resubmit, self-approve) and edits to a
-  -- live ad always land back in the review queue.
-  if new.status = 'active' and (old.status <> 'active' or changed) then
+  -- Anything you rejected or hidden (status 'removed') always comes back
+  -- through the queue when edited - a reject can never be self-reversed.
+  if tg_op = 'UPDATE' and old.status = 'removed' then
+    if changed or new.status = 'active' then
+      new.status := 'pending';
+    end if;
+    return new;
+  end if;
+
+  -- No content change and not a publish attempt: leave it alone
+  -- (mark sold is handled above; pending edits keep their status).
+  if tg_op = 'UPDATE' and not changed
+     and new.status = old.status then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' and new.status <> 'active' then
+    -- Sellers may not create ads in any status other than 'active';
+    -- the app posts 'active' and smart moderation decides.
     new.status := 'pending';
     return new;
   end if;
 
-  -- Editing a rejected/removed ad resubmits it for review.
-  if changed and old.status = 'removed' then
-    new.status := 'pending';
+  -- Auto-publish decision: brand-new ads and publish attempts
+  -- (relist, resubmit, self-approve) from a trusted, flag-free seller
+  -- with smart moderation on go live instantly. Everyone else queues.
+  select coalesce(t ->> 'eligible', 'false')::boolean
+    into v_eligible
+    from public.trust_profile(new.user_id) t;
+
+  if v_eligible then
+    new.status := 'active';
+    return new;
   end if;
 
+  new.status := 'pending';
   return new;
 end;
 $$;

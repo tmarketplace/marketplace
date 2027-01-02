@@ -447,7 +447,10 @@
 > **RUN-35** (`RUN-THIS-IN-SUPABASE-35.sql`, mirror
 > `supabase/migrations/0031_official_store_bulk_publish.sql`) adds
 > `bulk_publish_listings(jsonb)` (`security definer`) and a GUC-scoped
-> exemption in `moderate_listing()` (`current_setting('app.bulk_publish',
+> exemption in `moderate_listing()` built on **0013_trust_moderation's
+> current body** (not 0007's - an early draft used 0007 and broke trusted
+> auto-publish; caught by `test-trust.mjs` and corrected before launch)
+> (`current_setting('app.bulk_publish',
 > true) = 'on'` **and** an owner `is_official_store` re-check), so rows
 > land `status = 'active'` without weakening the anti-spam trigger for
 > any normal insert/update. The RPC forces `user_id = auth.uid()`,
