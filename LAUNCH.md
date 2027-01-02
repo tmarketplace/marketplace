@@ -369,13 +369,23 @@
 > (p_public)`, guarded by `has_permission('settings.manage')` and
 > audit-logged as `settings.pricing_page`. **No existing function,
 > table, policy or column is touched**, so the suite cannot be affected
-> by running it. The gate is server-side in the new `src/proxy.ts`
-> (matcher `/pricing`) → **real HTTP 307 to `/`**: a layout
-> `redirect()` on its own can only arrive *inside* an already-started
-> 200 (`x-nextjs-postponed: 1`, the root layout is a static shell), which
-> curl and crawlers cannot follow. `app/pricing/layout.tsx` keeps its own
-> check as a safety net, plus `export const instant = false` — without
-> it `next build` refuses to prerender a route that reads the database.
+> by running it. The gate is server-side in `app/pricing/layout.tsx`
+> (`connection()` + `redirect("/")`), plus `export const instant =
+> false` — without it `next build` refuses to prerender a route that
+> reads the database. **`src/proxy.ts` was written for this and then
+> removed**: a proxy matcher would have given a true pre-render 307,
+> but `@netlify/plugin-nextjs` could not bundle it from Windows
+> (`Cannot find module './chunks/[turbopack]_runtime.js'`, from a
+> doubled `file:///…/marketplace/C:/…` path in Netlify's edge CJS
+> loader), which killed the draft deploy at "Edge Functions bundling".
+> Without a proxy the flag is read in the streamed part of the
+> response, so the status line is already 200 when the redirect is
+> thrown — the redirect travels in the RSC payload instead, and the
+> Next client carries it out (`RedirectBoundary`, plus the global
+> unhandled-redirect listener in `app-router.js`). A true 307 would
+> need proxy back or a route-handler `/pricing` that rewrites to a
+> moved page; deferred, because /pricing is in no sitemap and nothing
+> links to it.
 > Links to /pricing are gone from the header (desktop + mobile), the
 > footer and the homepage "Advertise on Tonlists" block;
 > `GoProButton` returns null unless the seller is already Pro (a Pro
@@ -392,10 +402,14 @@
 > files (`scripts/` never imports `src/lib/`). Gates: tsc 0 · build
 > green · eslint 8 · suite **498/498** (404 + 94; the first batch-2
 > attempt died on the known Cloudflare-IP flake and passed clean on
-> re-run with the pin). Verified locally: `GET /pricing` → **307
-> `location: /`**, `/` HTML carries the bottom nav and `pb-bottom-nav`
-> and has no `href="/pricing"` and no "Advertise on Tonlists", the
-> ad-detail shell carries `pb-safe-bar`.
+> re-run with the pin). Verified locally against `next start -p 3100`:
+> `GET /pricing` answers 200 with `x-nextjs-postponed: 1` and the
+> `NEXT_REDIRECT;replace;/;307` digest in the RSC payload, and
+> **headless Chrome** (`--virtual-time-budget=10000 --dump-dom`) ends
+> up on the homepage — `__next_error__` gone, all five bottom-nav tabs
+> present, zero `href="/pricing"` and zero "Advertise on Tonlists"; the
+> `/listings` HTML matches, and the ad-detail shell carries
+> `pb-safe-bar` (so `body:has(.pb-safe-bar)` CSS-hides the bar there).
 >
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3 Beat Jiji waves +
@@ -486,6 +500,16 @@
 > post`; listing pages → `order-3 md:mt-8` / `Market price for this
 > model`; earlier batches used `image/png`) — comparing the home page
 > is a false green, home chunks are identical across builds.
+>
+> **NO-PROXY RULE (learned 2 Jan):** never add `src/proxy.ts` (or
+> `src/middleware.ts`) — `@netlify/plugin-nextjs` cannot bundle the
+> generated middleware from a Windows checkout (`Cannot find module
+> './chunks/[turbopack]_runtime.js'`, from a doubled
+> `file:///…/marketplace/C:/…` path in Netlify's edge CJS loader) and
+> the deploy dies at "Edge Functions bundling" without ever publishing.
+> The /pricing gate therefore lives in `app/pricing/layout.tsx`, which
+> answers 200 + an RSC-payload redirect the Next client follows (see
+> the 2 Jan batch).
 > Remaining: Phases 3–5 of the 6-part batch → Tony's review → ONE
 > `--prod` on 20 Jan. Suite fresh **473/473** (RUN-21 + RUN-22 RAN
 > 29 Dec; RUN-23…RUN-26 pending Tony).
