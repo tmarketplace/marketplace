@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/lib/auth";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import BottomNav from "@/components/BottomNav";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -77,8 +78,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         ) : null}
         <AuthProvider>
           <Header />
-          <main className="flex-1 flex flex-col">{children}</main>
+          {/* pb-bottom-nav: the fixed mobile bar needs clearance under the
+              page. globals.css drops it (and the bar itself) on the ad-detail
+              page, whose own contact bar owns the bottom. */}
+          <main className="flex-1 flex flex-col pb-bottom-nav">{children}</main>
           <Footer />
+          <BottomNav />
         </AuthProvider>
       </body>
     </html>

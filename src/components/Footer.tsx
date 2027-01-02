@@ -1,6 +1,7 @@
 "use cache";
 
 import Link from "next/link";
+import PricingFooterLink from "@/components/PricingFooterLink";
 
 export default async function Footer() {
   return (
@@ -21,9 +22,7 @@ export default async function Footer() {
             <Link href="/listings" className="hover:text-emerald-700">
               Browse ads
             </Link>
-            <Link href="/pricing" className="hover:text-emerald-700">
-              Pricing
-            </Link>
+            <PricingFooterLink />
             <Link href="/post" className="hover:text-emerald-700">
               Post an Ad
             </Link>

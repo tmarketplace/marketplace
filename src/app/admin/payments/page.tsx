@@ -21,6 +21,7 @@ import {
 } from "@/components/admin/bits";
 import { can, isMissingFn, type AdminUserRow } from "@/lib/admin";
 import { koboToNaira, nairaToKobo } from "@/lib/payments";
+import { setPricingPublic } from "@/lib/pricing";
 import { supabase } from "@/lib/supabase";
 
 type Pricing = {
@@ -85,6 +86,12 @@ export default function AdminPaymentsPage() {
 
   const [setup, setSetup] = useState(false);
   const [pricing, setPricing] = useState<Pricing | null>(null);
+  // Public pricing page switch (RUN-34): `null` = not read yet, "missing" =
+  // the column isn't in premium_settings yet. Visitors see "hidden" either
+  // way, so the site is identical before and after the SQL runs.
+  const [pricingPage, setPricingPage] = useState<
+    boolean | "missing" | null
+  >(null);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [userEmails, setUserEmails] = useState<Record<string, string>>({});
 
@@ -162,6 +169,15 @@ export default function AdminPaymentsPage() {
     }
     const p = data as Pricing | null;
     if (p) applyPricing(p);
+
+    // Read straight from the table: admin_get_premium_settings is a
+    // pre-existing RPC and RUN-34 deliberately doesn't touch it.
+    const pub = await supabase
+      .from("premium_settings")
+      .select("pricing_page_public")
+      .eq("id", 1)
+      .maybeSingle();
+    setPricingPage(pub.error ? "missing" : !!pub.data?.pricing_page_public);
 
     const { data: rows } = await supabase
       .from("payments")
@@ -259,6 +275,32 @@ export default function AdminPaymentsPage() {
     }
     setBankNotice(
       "Bank details saved — buyers see them on the payment page. Clear all three fields to turn bank transfer off.",
+    );
+  }
+
+  // RUN-34 — flip the public pricing page. One RPC, audit-logged as
+  // settings.pricing_page; the header, footer, homepage CTA and the boost
+  // buttons follow immediately through setPricingPublic (no reload).
+  async function savePricingPage(next: boolean) {
+    setBusy(true);
+    setNotice(null);
+    const { data, error } = await supabase.rpc(
+      "admin_set_pricing_page_public",
+      { p_public: next },
+    );
+    setBusy(false);
+    if (error) {
+      setNotice(`Save failed: ${error.message}`);
+      return;
+    }
+    const value = !!(data as { pricing_page_public?: boolean } | null)
+      ?.pricing_page_public;
+    setPricingPage(value);
+    setPricingPublic(value);
+    setNotice(
+      value
+        ? "Pricing page is live — /pricing loads, and the header, footer and homepage link to it again."
+        : "Pricing page is hidden — /pricing redirects home and every link to it is gone.",
     );
   }
 
@@ -363,8 +405,8 @@ export default function AdminPaymentsPage() {
         <p className="text-sm text-zinc-500">
           Prices are live: a ₦0 order grants instantly without Paystack. Above
           ₦0, buyers pay by bank transfer (enter your account below) or by card
-          when the Paystack key exists. The public /pricing page shows these
-          same prices to everyone.
+          when the Paystack key exists. Buyers only see them on /pricing while
+          that page is switched on below.
         </p>
       )}
 
@@ -500,6 +542,38 @@ export default function AdminPaymentsPage() {
               {" · "}per-category posting fees arrive with the posting-fee UI.
             </span>
           </div>
+        </section>
+      )}
+
+      {/* ---------------- public pricing page switch (RUN-34) ---------------- */}
+      {!setup && can(me, "settings.manage") && pricingPage !== null && (
+        <section className={cardCls}>
+          <h2 className="text-sm font-semibold text-zinc-800">
+            Public pricing page
+          </h2>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            While this is off, /pricing redirects to the homepage and every
+            link to it disappears — header, footer, the homepage banner and
+            the Go Pro / Boost buttons. Switching it on needs no deploy.
+          </p>
+          {pricingPage === "missing" ? (
+            <div className="mt-3">
+              <SetupCard file="RUN-THIS-IN-SUPABASE-34.sql" />
+            </div>
+          ) : (
+            <label className="mt-3 flex w-fit cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                checked={pricingPage}
+                disabled={busy}
+                onChange={(e) => void savePricingPage(e.target.checked)}
+                className="h-4 w-4 rounded border-zinc-300 accent-emerald-600"
+              />
+              <span className="text-sm text-zinc-700">
+                Show the pricing page at /pricing
+              </span>
+            </label>
+          )}
         </section>
       )}
 

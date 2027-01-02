@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { usePricingPublic } from "@/lib/pricing";
 import { koboToNaira, startCheckout } from "@/lib/payments";
 import { supabase } from "@/lib/supabase";
 
@@ -32,6 +33,9 @@ export default function GoProButton({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // While /pricing is off there is nowhere to upgrade to: show the Pro
+  // badge as pure status, never the buy menu (RUN-34).
+  const pricingPublic = usePricingPublic();
 
   const targetId = sellerId ?? user?.id ?? null;
   const mine = !!user && (!sellerId || user.id === sellerId);
@@ -73,6 +77,10 @@ export default function GoProButton({
   }, [visible, targetId]);
 
   if (!visible) return null;
+
+  // Upgrade CTAs are hidden while the pricing page is off — but a seller
+  // who already paid keeps their badge (below).
+  if (!pricingPublic && !pro) return null;
 
   async function upgrade(days: 30 | 365) {
     setOpen(false);
@@ -164,6 +172,15 @@ export default function GoProButton({
   // The seller page renders its own server-side chip; only show ours
   // where there is no server data (My ads header).
   if (pro && !showStatus) return null;
+
+  // Pricing page off: the badge is status, not a door — no renewal menu.
+  if (pro && !pricingPublic) {
+    return (
+      <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+        ⭐ Pro seller
+      </span>
+    );
+  }
 
   if (pro) {
     // Already Pro: the badge doubles as the plan picker — renewing or

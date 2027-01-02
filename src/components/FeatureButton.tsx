@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { usePricingPublic } from "@/lib/pricing";
 import { koboToNaira, startCheckout } from "@/lib/payments";
 import { supabase } from "@/lib/supabase";
 
@@ -25,6 +26,19 @@ type Tiers = {
   top: number;
   topDays: number;
 };
+
+/** Status chip — shown even when the pricing page is switched off. */
+function FeaturedChip({ until }: { until: string }) {
+  return (
+    <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+      ⭐ Featured until{" "}
+      {new Date(until).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+      })}
+    </span>
+  );
+}
 
 export default function FeatureButton({
   listingId,
@@ -46,6 +60,9 @@ export default function FeatureButton({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // While /pricing is off there is nowhere to boost from: the button is
+  // hidden, an already-featured ad keeps its "Featured until" chip (RUN-34).
+  const pricingPublic = usePricingPublic();
 
   const isOwner = !!user && user.id === ownerId;
   const featured = !!featuredUntil && new Date(featuredUntil) > new Date();
@@ -100,16 +117,12 @@ export default function FeatureButton({
 
   // Legacy (pre-RUN-11) keeps the exact old behaviour: a featured ad
   // shows the badge and nothing else.
-  if (legacy && featured) {
-    return (
-      <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-        ⭐ Featured until{" "}
-        {new Date(featuredUntil!).toLocaleDateString("en-GB", {
-          day: "numeric",
-          month: "short",
-        })}
-      </span>
-    );
+  if (legacy && featured) return <FeaturedChip until={featuredUntil!} />;
+
+  // Pricing page off: no boost menu anywhere. An ad that is already
+  // featured keeps its status chip; everything else shows nothing.
+  if (!pricingPublic) {
+    return featured ? <FeaturedChip until={featuredUntil!} /> : null;
   }
 
   async function boost(purpose: "featured_ad" | "top_ad", days?: number) {
@@ -159,15 +172,7 @@ export default function FeatureButton({
   return (
     <span className="relative flex flex-col gap-1">
       <span className="flex items-center gap-2">
-        {featured && (
-          <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-            ⭐ Featured until{" "}
-            {new Date(featuredUntil!).toLocaleDateString("en-GB", {
-              day: "numeric",
-              month: "short",
-            })}
-          </span>
-        )}
+        {featured && <FeaturedChip until={featuredUntil!} />}
         <button
           type="button"
           disabled={busy || !loaded}

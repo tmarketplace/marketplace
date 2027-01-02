@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/lib/auth";
+import { usePricingPublic } from "@/lib/pricing";
 import { supabase } from "@/lib/supabase";
 import UnreadBadge from "@/components/UnreadBadge";
 
@@ -15,6 +16,8 @@ export default function Header() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  // Pricing links vanish while /pricing is switched off (admin, RUN-34).
+  const pricingPublic = usePricingPublic();
 
   // Buy For Me (Phase 4): form modal → best-effort insert into
   // buy_for_me_requests (anon insert allowed by RUN-26) → WhatsApp
@@ -110,9 +113,11 @@ export default function Header() {
           <Link href="/listings" className={linkCls}>
             Browse
           </Link>
-          <Link href="/pricing" className={linkCls}>
-            Pricing
-          </Link>
+          {pricingPublic && (
+            <Link href="/pricing" className={linkCls}>
+              Pricing
+            </Link>
+          )}
           <button
             onClick={() => setBuyOpen(true)}
             className={`${linkCls} cursor-pointer`}
@@ -184,9 +189,11 @@ export default function Header() {
             <Link href="/listings" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
               Browse
             </Link>
-            <Link href="/pricing" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
-              Pricing
-            </Link>
+            {pricingPublic && (
+              <Link href="/pricing" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                Pricing
+              </Link>
+            )}
             <button
               onClick={() => {
                 setOpen(false);
@@ -210,6 +217,11 @@ export default function Header() {
                 </Link>
                 <Link href="/my-ads" onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
                   My ads
+                </Link>
+                {/* Profile has no route of its own — the public seller page
+                    is the profile (Tony, 1 Jan: bottom nav took the slot). */}
+                <Link href={`/seller/${user.id}`} onClick={() => setOpen(false)} className="rounded-lg px-2 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                  👤 My profile
                 </Link>
                 <button onClick={signOut} className="rounded-lg px-2 py-2.5 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-50">
                   Sign out

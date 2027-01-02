@@ -146,6 +146,41 @@ body {
   }
 }
 
+/* ---- Mobile bottom nav (Home · Browse · Sell · Messages · Saved) ----
+   The bar is fixed, so every page needs clearance below its content.
+   It only exists below 640px (`sm:hidden` on the nav), so the variable is
+   0 from the breakpoint up and every rule below is a no-op on desktop. */
+:root {
+  --bottom-nav-h: 0px;
+}
+@media (max-width: 639.98px) {
+  :root {
+    --bottom-nav-h: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+.bottom-nav {
+  height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pb-bottom-nav {
+  padding-bottom: var(--bottom-nav-h);
+}
+/* The ad-detail page owns the bottom: its fixed contact bar (Chat / Make an
+   an offer) already claims that space through .pb-safe-bar, so the nav would
+   stack on top of it. One selector switches both off — the nav is out of the
+   static shell and the page keeps its own clearance. */
+body:has(.pb-safe-bar) .bottom-nav {
+  display: none;
+}
+body:has(.pb-safe-bar) .pb-bottom-nav {
+  padding-bottom: 0;
+}
+/* Chat thread: the composer sits above the bar instead of behind it. Equals
+   the old `calc(100dvh - 8.5rem)` everywhere the bar isn't shown. */
+.thread-height {
+  height: calc(100dvh - 8.5rem - var(--bottom-nav-h));
+}
+
 /* Hide scrollbars on horizontally scrolling chip rows */
 .no-scrollbar {
   -ms-overflow-style: none;

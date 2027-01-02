@@ -282,7 +282,7 @@ function ThreadContent() {
       : null;
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-8.5rem)] min-h-[420px] w-full max-w-2xl flex-col px-3 py-3 sm:px-4 sm:py-4">
+    <div className="mx-auto flex thread-height min-h-[420px] w-full max-w-2xl flex-col px-3 py-3 sm:px-4 sm:py-4">
       {/* Header */}
       <div className="flex items-center gap-3 border-b border-zinc-200 pb-3">
         <Link
