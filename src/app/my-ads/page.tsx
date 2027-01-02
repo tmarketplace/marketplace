@@ -10,6 +10,7 @@ import { koboToNaira, postingState } from "@/lib/payments";
 import FeatureButton from "@/components/FeatureButton";
 import GoProButton from "@/components/GoProButton";
 import PaymentReturn from "@/components/PaymentReturn";
+import BulkUploadModal from "@/components/BulkUploadModal";
 
 type TabKey = "all" | "active" | "pending" | "sold" | "removed";
 
@@ -158,6 +159,10 @@ export default function MyAdsPage() {
   // error, so a pre-RUN-12 database just renders nothing here.
   const [bannerPays, setBannerPays] = useState<BannerPay[]>([]);
   const [myBanners, setMyBanners] = useState<MyBanner[]>([]);
+  // Official Tonlists Direct store flag (RUN-24). Controls the bulk CSV
+  // importer; hidden from everyone else.
+  const [official, setOfficial] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -175,6 +180,35 @@ export default function MyAdsPage() {
         .select("id", { count: "exact", head: true })
         .eq("status", "pending");
       if (!cancelled) setAdmin({ pending: count ?? 0 });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // Official-store flag (RUN-24). Defensive retry so a DB without the
+  // column never breaks My ads.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      const first = await supabase
+        .from("profiles")
+        .select("is_official_store")
+        .eq("id", user.id)
+        .maybeSingle();
+      let data = first.data as { is_official_store?: boolean | null } | null;
+      if (first.error && /is_official_store/i.test(first.error.message)) {
+        const retry = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("id", user.id)
+          .maybeSingle();
+        data = retry.data as { is_official_store?: boolean | null } | null;
+      }
+      if (!cancelled) {
+        setOfficial(Boolean(data?.is_official_store));
+      }
     })();
     return () => {
       cancelled = true;
@@ -314,6 +348,15 @@ export default function MyAdsPage() {
               🛠 Moderation
               {admin.pending > 0 ? ` (${admin.pending})` : ""}
             </Link>
+          )}
+          {official && (
+            <button
+              type="button"
+              onClick={() => setBulkOpen(true)}
+              className="btn btn-secondary px-4 py-2.5 text-xs"
+            >
+              📥 Bulk Upload CSV
+            </button>
           )}
           <Link href="/post" className="btn btn-primary px-4 py-2.5 text-xs">
             + New ad
@@ -651,6 +694,14 @@ export default function MyAdsPage() {
               ))}
           </ul>
         </section>
+      )}
+
+      {bulkOpen && (
+        <BulkUploadModal
+          open={bulkOpen}
+          onClose={() => setBulkOpen(false)}
+          onPublished={() => setReloadKey((k) => k + 1)}
+        />
       )}
     </div>
   );

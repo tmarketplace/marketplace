@@ -424,6 +424,41 @@
 > `/listings` HTML matches, and the ad-detail shell carries
 > `pb-safe-bar` (so `body:has(.pb-safe-bar)` CSS-hides the bar there).
 >
+> **2 Jan - OFFICIAL-STORE BULK CSV UPLOADER (RUN-35 written, awaiting
+> Tony's apply).** My ads gains a **📥 Bulk Upload CSV** button rendered
+> only when `profiles.is_official_store === true` (defensive retry if
+> RUN-24's column is absent), so regular users never see it. The modal
+> (`src/components/BulkUploadModal.tsx`, portalled to `document.body`
+> because Header's `backdrop-blur` is a fixed containing block) offers
+> a sample CSV download with the exact headers `title,price,category,
+> subcategory,condition,price_type,state,city,description,image_urls`,
+> a .csv dropzone, and a preview table (Title / Price ₦ / Category /
+> City / Image count + per-row ready/issue chips) before publishing.
+> Rules: `nairaToKobo()` strips ₦ and commas and stores integer kobo;
+> `image_urls` pipe-separated full http(s) links go verbatim into
+> `image_paths` (`listingImageUrl()` already passes through absolute
+> URLs, so no watermark/storage upload and no CORS risk); `state,city`
+> combine into the one `location` text column; `condition` maps to
+> `brand_new`/`foreign_used`/`locally_used`; category and subcategory
+> are validated against the live catalog because both are free text
+> with no FK; property categories are rejected (they need the property
+> form). Up to 200 rows per upload, only valid rows publish.
+> **RUN-35** (`RUN-THIS-IN-SUPABASE-35.sql`, mirror
+> `supabase/migrations/0031_official_store_bulk_publish.sql`) adds
+> `bulk_publish_listings(jsonb)` (`security definer`) and a GUC-scoped
+> exemption in `moderate_listing()` (`current_setting('app.bulk_publish',
+> true) = 'on'` **and** an owner `is_official_store` re-check), so rows
+> land `status = 'active'` without weakening the anti-spam trigger for
+> any normal insert/update. The RPC forces `user_id = auth.uid()`,
+> checks the official-store flag, validates 1..200 rows, and sets
+> `set local app.bulk_publish = 'on'` inside that transaction only.
+> Posting fees are bypassed for official stores. Pre-RUN-35 the modal
+> shows a friendly "needs one small database update" message. Gates:
+> tsc 0, build green, eslint 8, suite **498/498** (no new test
+> files). Local `next start -p 3100`: `/my-ads` chunk contains
+> `Bulk Upload CSV`, `tonlists-bulk-upload-template.csv` and
+> `bulk_publish_listings`.
+>
 > **5-item fix batch (deploy `6b345d11`, commit `a6da979`) — CONFIRMED
 > by Tony ("wow it perfect now thank you").** All 3 Beat Jiji waves +
 > the upload fix are already on the same draft. Tony approved a
